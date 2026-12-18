@@ -1,0 +1,16 @@
+name = "FPS Unlock"
+version = "1.0.0"
+platform = "nx2"
+distribution = "hosted"
+summary = "Fritchii's high refresh rate patches with Lichii's frame step limits: real-time game speed from 10 FPS up to the emulator's limit."
+authors = ["Fritchii contributors", "Lichii contributors", "Dark", "kuxuflito"]
+licence = "GPL-3.0-or-later"
+url = "https://github.com/Frizti/Fritchii"
+
+[[games]]
+version = "1.1.1"
+build_id = "E0F3CCFAF50065AE4EA01EB5AEB13B1A45DA3348"
+
+[settings.system]
+vsync = "custom"
+custom_refresh_rate = 120

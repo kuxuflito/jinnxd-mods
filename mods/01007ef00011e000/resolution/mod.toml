@@ -1,0 +1,11 @@
+name = "Resolution patches"
+version = "1.9.0"
+platform = "nx"
+distribution = "link"
+summary = "Fl4sh9174's 1920x1080, 2048x1152, 21:9 and dynamic resolution patches. Published without a licence, so only linked."
+authors = ["Fl4sh9174"]
+url = "https://github.com/MaxLastBreath/Switch-Emulator-Ultrawide-FPS-Mods"
+
+[[games]]
+version = "1.9.0"
+build_id = "CD57B23FA4BBAD65803D9788C01821EE"
