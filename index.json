@@ -45,34 +45,10 @@
   "mods": [
     {
       "application_id": "01007ef00011e000",
-      "id": "60fps",
-      "name": "60 FPS",
-      "version": "1.1",
-      "platform": "nx",
-      "distribution": "link",
-      "category": "frame-rate",
-      "summary": "Static 60 FPS patch; the game slows down below 60 FPS. Its licence does not allow redistribution.",
-      "authors": [],
-      "licence": null,
-      "url": "https://www.nexusmods.com/legendofzeldabreathofthewild/mods/119",
-      "conflicts": [],
-      "games": [
-        {
-          "version": "1.9.0",
-          "build_id": "CD57B23FA4BBAD65803D9788C01821EE"
-        }
-      ],
-      "settings": {},
-      "variants": [],
-      "files": []
-    },
-    {
-      "application_id": "01007ef00011e000",
       "id": "dynamic-fps",
       "name": "Dynamic FPS",
       "version": "1.0.0",
       "platform": "nx",
-      "distribution": "hosted",
       "category": "frame-rate",
       "summary": "Unlocks the frame rate up to the emulator's limit and keeps game speed tied to real time.",
       "authors": [
@@ -106,37 +82,11 @@
       ]
     },
     {
-      "application_id": "01007ef00011e000",
-      "id": "resolution",
-      "name": "Resolution patches",
-      "version": "1.9.0",
-      "platform": "nx",
-      "distribution": "link",
-      "category": "resolution",
-      "summary": "Fl4sh9174's 1920x1080, 2048x1152, 21:9 and dynamic resolution patches. Published without a licence, so only linked.",
-      "authors": [
-        "Fl4sh9174"
-      ],
-      "licence": null,
-      "url": "https://github.com/MaxLastBreath/Switch-Emulator-Ultrawide-FPS-Mods",
-      "conflicts": [],
-      "games": [
-        {
-          "version": "1.9.0",
-          "build_id": "CD57B23FA4BBAD65803D9788C01821EE"
-        }
-      ],
-      "settings": {},
-      "variants": [],
-      "files": []
-    },
-    {
       "application_id": "0100f2c0115b6000",
       "id": "ultracam",
       "name": "UltraCam",
       "version": "3.0.0-totk143.1",
       "platform": "nx",
-      "distribution": "hosted",
       "category": "frame-rate",
       "summary": "MaxLastBreath's UltraCam 3.0 (frame rate, resolution and camera options) with its hook patterns updated for 1.4.3.",
       "authors": [
@@ -187,7 +137,6 @@
       "name": "FPS Unlock",
       "version": "1.0.0",
       "platform": "nx2",
-      "distribution": "hosted",
       "category": "frame-rate",
       "summary": "Fritchii's high refresh rate patches with Lichii's frame step limits: real-time game speed from 10 FPS up to the emulator's limit.",
       "authors": [

@@ -15,8 +15,6 @@ A fork or a mirror with the same layout works at its own URL.
 | Game | Mod | Game version | Licence |
 |---|---|---|---|
 | The Legend of Zelda: Breath of the Wild | [Dynamic FPS](mods/01007ef00011e000/dynamic-fps) | 1.9.0 | MIT |
-| The Legend of Zelda: Breath of the Wild | 60 FPS (link only) | 1.9.0 | not redistributable |
-| The Legend of Zelda: Breath of the Wild | Resolution patches (link only) | 1.9.0 | no licence published |
 | The Legend of Zelda: Tears of the Kingdom | [UltraCam](mods/0100f2c0115b6000/ultracam) | 1.4.3 | CC BY-NC 2.0 |
 | The Legend of Zelda: Ocarina of Time (Switch 2) | [FPS Unlock](mods/0400486024dec000/fps-unlock) | 1.1.1 | GPL-3.0-or-later |
 
@@ -27,7 +25,6 @@ A fork or a mirror with the same layout works at its own URL.
    Give it a `category` from [categories.toml](categories.toml). Alternatives
    of one mod, such as several resolutions, go under `variants/<variant id>/`,
    one folder each, and the menu offers them as one choice.
-   Mods whose licence does not allow redistribution get a link entry instead.
 2. Run `python3 tools/index.py` (Python 3.11 or later) and commit `index.json`
    with the mod.
 

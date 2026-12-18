@@ -22,7 +22,6 @@ APPLICATION_ID = re.compile(r"[0-9a-f]{16}")
 MOD_ID = re.compile(r"[a-z0-9]+(-[a-z0-9]+)*")
 BUILD_ID = re.compile(r"(?:[0-9A-F]{2}){8,32}")
 PLATFORMS = {"nx", "nx2"}
-DISTRIBUTIONS = {"hosted", "link"}
 MOD_DIRECTORIES = {"exefs", "romfs", "cheats"}
 ALLOWED_ENTRIES = {"mod.toml", "LICENSE", "NOTICE", "README.md", "files", "variants", "sdcard", "source"}
 MAX_FILE_SIZE = 50 * 1024 * 1024
@@ -157,14 +156,12 @@ def read_mod(application_id, mod_dir, category_ids):
     extra = {p.name for p in mod_dir.iterdir()} - ALLOWED_ENTRIES
     require(not extra, f"unexpected entries {sorted(extra)}")
     manifest = tomllib.loads((mod_dir / "mod.toml").read_text(encoding="utf-8"))
-    known = {"name", "version", "platform", "distribution", "category", "summary", "authors", "licence",
+    known = {"name", "version", "platform", "category", "summary", "authors", "licence",
              "url", "conflicts", "games", "settings", "variants"}
     require(not set(manifest) - known, f"unknown keys {sorted(set(manifest) - known)}")
 
     platform = text(manifest, "platform")
     require(platform in PLATFORMS, f"platform must be one of {sorted(PLATFORMS)}")
-    distribution = text(manifest, "distribution")
-    require(distribution in DISTRIBUTIONS, f"distribution must be one of {sorted(DISTRIBUTIONS)}")
     category = text(manifest, "category")
     require(category in category_ids, f"category must be one of {category_ids} (categories.toml)")
     mod_variants = variants(manifest, mod_dir)
@@ -178,33 +175,28 @@ def read_mod(application_id, mod_dir, category_ids):
         "name": text(manifest, "name"),
         "version": text(manifest, "version"),
         "platform": platform,
-        "distribution": distribution,
         "category": category,
         "summary": text(manifest, "summary"),
         "authors": string_list(manifest, "authors"),
-        "licence": text(manifest, "licence", required=False),
-        "url": text(manifest, "url", required=distribution == "link"),
+        "licence": text(manifest, "licence"),
+        "url": text(manifest, "url", required=False),
         "conflicts": string_list(manifest, "conflicts"),
         "games": games(manifest),
         "settings": settings(manifest),
         "variants": mod_variants,
         "files": files,
     }
-    if distribution == "hosted":
-        require(entry["licence"], "a hosted mod needs a licence")
-        require(entry["authors"], "a hosted mod needs authors")
-        require((mod_dir / "LICENSE").is_file(), "a hosted mod needs a LICENSE file")
-        build_ids = [g["build_id"] for g in entry["games"]]
-        if mod_variants:
-            require(not (mod_dir / "files").exists(), "a mod has files/ or variants/, not both")
-            for variant in mod_variants:
-                require(any(f["variant"] == variant["id"] for f in files), f"variant {variant['id']} has no files")
-                check_patch_targets(mod_dir / "variants" / variant["id"] / "exefs", build_ids)
-        else:
-            require(any(f["destination"] == "mod" for f in files), "a hosted mod needs files/ or variants/")
-            check_patch_targets(mod_dir / "files" / "exefs", build_ids)
+    require(entry["authors"], "authors must name who made the mod")
+    require((mod_dir / "LICENSE").is_file(), "a LICENSE file is required")
+    build_ids = [g["build_id"] for g in entry["games"]]
+    if mod_variants:
+        require(not (mod_dir / "files").exists(), "a mod has files/ or variants/, not both")
+        for variant in mod_variants:
+            require(any(f["variant"] == variant["id"] for f in files), f"variant {variant['id']} has no files")
+            check_patch_targets(mod_dir / "variants" / variant["id"] / "exefs", build_ids)
     else:
-        require(not files, "a link entry has no files/, variants/ or sdcard/")
+        require(any(f["destination"] == "mod" for f in files), "files/ or variants/ is required")
+        check_patch_targets(mod_dir / "files" / "exefs", build_ids)
     return entry
 
 

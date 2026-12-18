@@ -1,7 +1,6 @@
 name = "UltraCam"
 version = "3.0.0-totk143.1"
 platform = "nx"
-distribution = "hosted"
 category = "frame-rate"
 summary = "MaxLastBreath's UltraCam 3.0 (frame rate, resolution and camera options) with its hook patterns updated for 1.4.3."
 authors = ["MaxLastBreath", "kuxuflito"]

@@ -15,8 +15,7 @@ to real time. Below 20 FPS the game slows down, as on the console.
   the sound frame floor, arrow gravity, Havok solver substeps, demo arrival,
   paraglider slowing, rail radius and the controller hold step.
 
-Enable it instead of the 60 FPS patch, never with it. It does not overlap the
-resolution patches.
+Enable it instead of any other frame rate patch for the game, never with one.
 
 ## Settings
 

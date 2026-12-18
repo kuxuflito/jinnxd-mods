@@ -1,7 +1,6 @@
 name = "FPS Unlock"
 version = "1.0.0"
 platform = "nx2"
-distribution = "hosted"
 category = "frame-rate"
 summary = "Fritchii's high refresh rate patches with Lichii's frame step limits: real-time game speed from 10 FPS up to the emulator's limit."
 authors = ["Fritchii contributors", "Lichii contributors", "Dark", "kuxuflito"]
