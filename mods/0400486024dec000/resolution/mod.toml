@@ -1,0 +1,44 @@
+name = "Render Resolution"
+version = "1.0.0"
+platform = "nx2"
+category = "resolution"
+summary = "Fixes the docked 3D render size instead of the game's dynamic resolution: 640x360 to 2560x1440. The game scales the scene to its 1440p picture."
+authors = ["Fritchii contributors", "Lichii contributors", "ProfessorTee", "RsMan-Dev", "kuxuflito"]
+licence = "GPL-3.0-or-later"
+url = "https://github.com/Frizti/Fritchii"
+
+[[games]]
+version = "1.1.1"
+build_id = "E0F3CCFAF50065AE4EA01EB5AEB13B1A45DA3348"
+
+[[variants]]
+id = "360p"
+name = "640x360"
+
+[[variants]]
+id = "540p"
+name = "960x540"
+
+[[variants]]
+id = "720p"
+name = "1280x720"
+
+[[variants]]
+id = "810p"
+name = "1440x810"
+
+[[variants]]
+id = "900p"
+name = "1600x900"
+
+[[variants]]
+id = "1080p"
+name = "1920x1080"
+
+[[variants]]
+id = "1260p"
+name = "2240x1260"
+
+[[variants]]
+id = "1440p"
+name = "2560x1440"
