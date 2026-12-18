@@ -82,6 +82,96 @@
       ]
     },
     {
+      "application_id": "01007ef00011e000",
+      "id": "resolution",
+      "name": "Render Resolution",
+      "version": "1.0.0",
+      "platform": "nx",
+      "category": "resolution",
+      "summary": "Renders the docked game at a higher resolution: the 3D scene, the HUD and the image the game presents.",
+      "authors": [
+        "kuxuflito"
+      ],
+      "licence": "MIT",
+      "url": null,
+      "conflicts": [],
+      "games": [
+        {
+          "version": "1.9.0",
+          "build_id": "CD57B23FA4BBAD65803D9788C01821EE"
+        }
+      ],
+      "settings": {},
+      "variants": [
+        {
+          "id": "1080p",
+          "name": "1920x1080",
+          "settings": {}
+        },
+        {
+          "id": "1440p",
+          "name": "2560x1440",
+          "settings": {
+            "system": {
+              "dram_size": "gi_b6"
+            }
+          }
+        },
+        {
+          "id": "1800p",
+          "name": "3200x1800",
+          "settings": {
+            "system": {
+              "dram_size": "gi_b6"
+            }
+          }
+        },
+        {
+          "id": "2160p",
+          "name": "3840x2160",
+          "settings": {
+            "system": {
+              "dram_size": "gi_b6"
+            }
+          }
+        }
+      ],
+      "files": [
+        {
+          "source": "mods/01007ef00011e000/resolution/variants/1080p/exefs/resolution_1080p_1.9.0.pchtxt",
+          "destination": "mod",
+          "variant": "1080p",
+          "path": "exefs/resolution_1080p_1.9.0.pchtxt",
+          "size": 1030,
+          "sha256": "f89d8bb9de9255cd6b7b7aacce2777b681f7660146f7555033add4604b4aaf46"
+        },
+        {
+          "source": "mods/01007ef00011e000/resolution/variants/1440p/exefs/resolution_1440p_1.9.0.pchtxt",
+          "destination": "mod",
+          "variant": "1440p",
+          "path": "exefs/resolution_1440p_1.9.0.pchtxt",
+          "size": 1252,
+          "sha256": "0470432db51a515cd3c1c6ea5df7acb85b79dcd82876a8d4b5ebfb0bc7aeb79a"
+        },
+        {
+          "source": "mods/01007ef00011e000/resolution/variants/1800p/exefs/resolution_1800p_1.9.0.pchtxt",
+          "destination": "mod",
+          "variant": "1800p",
+          "path": "exefs/resolution_1800p_1.9.0.pchtxt",
+          "size": 1252,
+          "sha256": "db8934c003a8462ea3f7d33547f0e801054b086e8b9d0088b48af1defc97828e"
+        },
+        {
+          "source": "mods/01007ef00011e000/resolution/variants/2160p/exefs/resolution_2160p_1.9.0.pchtxt",
+          "destination": "mod",
+          "variant": "2160p",
+          "path": "exefs/resolution_2160p_1.9.0.pchtxt",
+          "size": 1252,
+          "sha256": "7333986176fd6271a73e01bd51462d6906d8015b3aa6ebfad74492d8e4996345"
+        }
+      ]
+    },
+    {
       "application_id": "0100f2c0115b6000",
       "id": "dynamic-fps",
       "name": "Dynamic FPS",

@@ -1,0 +1,27 @@
+@nsobid-CD57B23FA4BBAD65803D9788C01821EE
+
+# The Legend of Zelda Breath of the Wild [01007EF00011E000] 1.9.0 - render resolution 2560x1440
+
+@flag print_values
+@flag offset_shift 0x100
+
+@enabled
+0000071C 00BCB952 // mov w0, #0xcde00000 (memory_heap)
+00C617C0 087CB952 // mov w8, #0xcbe00000 (root_heap)
+00C61B14 0094A052 // mov w0, #0x4a00000 (window_memory)
+00C61EE8 094081D2 // mov x9, #2560 (static_nnmain_a)
+00C61EF4 09B4C0F2 // movk x9, #1440, lsl #32 (static_nnmain_a)
+00C61F1C 094081D2 // mov x9, #2560 (static_nnmain_b)
+00C61F28 09B4C0F2 // movk x9, #1440, lsl #32 (static_nnmain_b)
+01261704 0A0EA252 // mov w10, #0x10700000 (target_memory)
+012618B8 094081D2 // mov x9, #2560 (static_getter)
+012618C4 09B4C0F2 // movk x9, #1440, lsl #32 (static_getter)
+012660BC 08A4A8D2 // mov x8, #0x45200000 (display width 2560.0)
+012660C8 08A4E8F2 // movk x8, #0x4520, lsl #48 (scene width 2560.0)
+012660D0 084081D2 // mov x8, #2560 (docked_display)
+012660D4 08B4C0F2 // movk x8, #1440, lsl #32 (docked_display)
+012660F0 04B48052 // mov w4, #1440 (window crop height)
+01266104 03408152 // mov w3, #2560 (window crop width)
+01266228 00102E1E // fmov s0, #1.0 (scene width over full scene width)
+01266938 0041201E // fmov s0, s8 (dynamic resolution step)
+@stop

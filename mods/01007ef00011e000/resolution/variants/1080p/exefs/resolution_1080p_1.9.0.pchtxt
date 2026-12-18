@@ -1,0 +1,23 @@
+@nsobid-CD57B23FA4BBAD65803D9788C01821EE
+
+# The Legend of Zelda Breath of the Wild [01007EF00011E000] 1.9.0 - render resolution 1920x1080
+
+@flag print_values
+@flag offset_shift 0x100
+
+@enabled
+00C61EE8 09F080D2 // mov x9, #1920 (static_nnmain_a)
+00C61EF4 0987C0F2 // movk x9, #1080, lsl #32 (static_nnmain_a)
+00C61F1C 09F080D2 // mov x9, #1920 (static_nnmain_b)
+00C61F28 0987C0F2 // movk x9, #1080, lsl #32 (static_nnmain_b)
+012618B8 09F080D2 // mov x9, #1920 (static_getter)
+012618C4 0987C0F2 // movk x9, #1080, lsl #32 (static_getter)
+012660BC 089EA8D2 // mov x8, #0x44f00000 (display width 1920.0)
+012660C8 089EE8F2 // movk x8, #0x44f0, lsl #48 (scene width 1920.0)
+012660D0 08F080D2 // mov x8, #1920 (docked_display)
+012660D4 0887C0F2 // movk x8, #1080, lsl #32 (docked_display)
+012660F0 04878052 // mov w4, #1080 (window crop height)
+01266104 03F08052 // mov w3, #1920 (window crop width)
+01266228 00102E1E // fmov s0, #1.0 (scene width over full scene width)
+01266938 0041201E // fmov s0, s8 (dynamic resolution step)
+@stop
