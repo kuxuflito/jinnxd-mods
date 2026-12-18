@@ -1,0 +1,19 @@
+name = "Network replacement"
+version = "1.0.0"
+platform = "nx2"
+category = "graphics"
+summary = "Replaces the game's neural network passes with cheap image operations: the 4/3 scaling of the frame in play and on the title screen, and the title screen's full-size pass."
+authors = ["kuxuflito"]
+licence = "MIT"
+
+[[games]]
+version = "1.1.1"
+build_id = "E0F3CCFAF50065AE4EA01EB5AEB13B1A45DA3348"
+
+[[variants]]
+id = "fsr1"
+name = "FSR 1 upscale"
+
+[[variants]]
+id = "copy"
+name = "Copy"

@@ -1,0 +1,33 @@
+# Ocarina of Time 1.1.1 (Switch 2), docked. The network passes by stage hash, as the host driver's
+# debug log lists them. Handles are byte offsets in constant bank 0.
+
+# The 4/3 scaling network in play: the composed frame (1920x1080 docked, R9G9B9E5 float) holds
+# square roots of linear light; the 2560x1440 output (R11G11B10 float) holds linear light.
+[[programs]]
+stage = "compute"
+hash = "f7ad851ed375700dc66fd43c86c651e766622dea3ef10bb09be9dfde5c077cab"
+action = "upscale"
+input = { bank = 0, offset = 0xc0 }
+output = { bank = 0, offset = 0xd0 }
+input_encoding = "square-root-linear"
+output_encoding = "linear"
+
+# The 4/3 scaling network of the title screen: 1920x1080 (R10G10B10A2) into 2560x1440 (R8G8B8A8),
+# perceptual values on both sides as their formats say.
+[[programs]]
+stage = "compute"
+hash = "01ac13664ea7da31caee61f7cbf9ba6196a070f29fa179a06a840454ef05c76b"
+action = "upscale"
+input = { bank = 0, offset = 0xa0 }
+output = { bank = 0, offset = 0xc8 }
+
+# The title screen's full-size network before it: 1920x1080 (R8G8B8A8) into 1920x1080
+# (R10G10B10A2), perceptual values on both sides. The network's earlier layers write only buffers
+# and still run.
+[[programs]]
+stage = "compute"
+hash = "87b1230b7fb696c90c7cc6979c727bdaa365b6870887bad4f218c39717f31741"
+action = "copy"
+input = { bank = 0, offset = 0x70 }
+output = { bank = 0, offset = 0x78 }
+

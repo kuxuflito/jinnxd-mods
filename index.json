@@ -391,6 +391,58 @@
     },
     {
       "application_id": "0400486024dec000",
+      "id": "networks",
+      "name": "Network replacement",
+      "version": "1.0.0",
+      "platform": "nx2",
+      "category": "graphics",
+      "summary": "Replaces the game's neural network passes with cheap image operations: the 4/3 scaling of the frame in play and on the title screen, and the title screen's full-size pass.",
+      "authors": [
+        "kuxuflito"
+      ],
+      "licence": "MIT",
+      "url": null,
+      "conflicts": [],
+      "games": [
+        {
+          "version": "1.1.1",
+          "build_id": "E0F3CCFAF50065AE4EA01EB5AEB13B1A45DA3348"
+        }
+      ],
+      "settings": {},
+      "variants": [
+        {
+          "id": "fsr1",
+          "name": "FSR 1 upscale",
+          "settings": {}
+        },
+        {
+          "id": "copy",
+          "name": "Copy",
+          "settings": {}
+        }
+      ],
+      "files": [
+        {
+          "source": "mods/0400486024dec000/networks/variants/fsr1/shaders/replacements.toml",
+          "destination": "mod",
+          "variant": "fsr1",
+          "path": "shaders/replacements.toml",
+          "size": 1366,
+          "sha256": "5db251163886481410e8c4eed8ef7fe948dfe1d8ba8d4b24fd6e5bcf95b2c093"
+        },
+        {
+          "source": "mods/0400486024dec000/networks/variants/copy/shaders/replacements.toml",
+          "destination": "mod",
+          "variant": "copy",
+          "path": "shaders/replacements.toml",
+          "size": 1360,
+          "sha256": "3ac2134779bb6b13d41c6f52594116778dc147b304e751c44d2ec9aa386b5b03"
+        }
+      ]
+    },
+    {
+      "application_id": "0400486024dec000",
       "id": "resolution",
       "name": "Render Resolution",
       "version": "1.0.0",

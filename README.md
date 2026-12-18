@@ -20,6 +20,7 @@ A fork or a mirror with the same layout works at its own URL.
 | The Legend of Zelda: Tears of the Kingdom | [Render Resolution](mods/0100f2c0115b6000/resolution), 720p to 2160p | 1.4.3 | MIT |
 | The Legend of Zelda: Ocarina of Time (Switch 2) | [Dynamic FPS](mods/0400486024dec000/dynamic-fps) | 1.1.1 | GPL-3.0-or-later |
 | The Legend of Zelda: Ocarina of Time (Switch 2) | [Render Resolution](mods/0400486024dec000/resolution), 360p to 1440p | 1.1.1 | GPL-3.0-or-later |
+| The Legend of Zelda: Ocarina of Time (Switch 2) | [Network replacement](mods/0400486024dec000/networks), FSR 1 or copy | 1.1.1 | MIT |
 
 ## Adding a mod
 
