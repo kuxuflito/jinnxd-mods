@@ -13,7 +13,7 @@ index.json                              generated from the mod folders, read by 
 categories.toml                         the menu's categories, in menu order
 mods/<application id>/<mod id>/
   mod.toml                              what the mod is and which game builds it fits
-  LICENSE                               the mod's licence (hosted mods)
+  LICENSE                               the mod's licence
   NOTICE                                further notices the licence requires (optional)
   README.md                             details for people (optional)
   files/exefs/ files/romfs/ files/cheats/
@@ -46,12 +46,11 @@ order of the entries is the menu's order.
 | `name` | string | yes | Name shown to the user. |
 | `version` | string | yes | The mod's version. Opaque: a different string is a different version. |
 | `platform` | `"nx"` or `"nx2"` | yes | Switch 1 or Switch 2 game. |
-| `distribution` | `"hosted"` or `"link"` | yes | Hosted mods ship their files here. Link entries only point to a page, for mods whose licence does not allow redistribution. |
 | `category` | category id | yes | Where the mod appears in the menu (`categories.toml`). |
 | `summary` | string | yes | One or two sentences shown to the user. |
-| `authors` | list of strings | hosted | Who made the mod. |
-| `licence` | SPDX expression | hosted | The licence in `LICENSE`. |
-| `url` | string | link | The mod's home page or source. |
+| `authors` | list of strings | yes | Who made the mod. |
+| `licence` | SPDX expression | yes | The licence in `LICENSE`. |
+| `url` | string | no | The mod's home page or source. |
 | `conflicts` | list of mod ids | no | Mods of the same game, in other categories, that must not be enabled together with this one. Either side listing the other is enough. |
 | `[[games]]` | table list | yes | Each game build the mod fits: `version` (display version, such as `"1.9.0"`) and `build_id`. |
 | `[[variants]]` | table list | with `variants/` | Each variant: `id` (its folder in `variants/`) and `name`, in menu order. At least two. |
@@ -80,7 +79,6 @@ listed build.
       "name": "Dynamic FPS",
       "version": "1.0.0",
       "platform": "nx",
-      "distribution": "hosted",
       "category": "frame-rate",
       "summary": "...",
       "authors": ["..."],
@@ -116,9 +114,9 @@ relative to the variant's folder.
    is not 1. Ignore keys it does not know.
 2. **Match.** Offer a mod when its application id is in the library and one of
    its `games` matches the build id of the installed game's `main`, the update
-   included. Show other entries for the game as not fitting the installed
+   included. Show the game's other mods as not fitting the installed
    version.
-3. **Install a hosted mod.** Download each file from `<base>/<source>` and
+3. **Install.** Download each file from `<base>/<source>` and
    check its size and SHA-256 before anything is placed. Then:
    - `destination` `"mod"`: the file goes to
      `<mods directory>/contents/<application id>/<mod id>/<path>`, or for a
@@ -140,7 +138,6 @@ relative to the variant's folder.
      list records the result.
 5. **Update.** When the index has a different `version` for an installed mod,
    offer it as an update.
-6. **Link entries** are shown with their `url`. Nothing is downloaded.
 
 ## Changing the format
 

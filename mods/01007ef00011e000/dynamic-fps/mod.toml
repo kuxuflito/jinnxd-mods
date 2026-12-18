@@ -1,7 +1,6 @@
 name = "Dynamic FPS"
 version = "1.0.0"
 platform = "nx"
-distribution = "hosted"
 category = "frame-rate"
 summary = "Unlocks the frame rate up to the emulator's limit and keeps game speed tied to real time."
 authors = ["kuxuflito"]
