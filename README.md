@@ -24,6 +24,9 @@ A fork or a mirror with the same layout works at its own URL.
 
 1. Make `mods/<application id>/<mod id>/` with a `mod.toml`, the mod's
    `LICENSE` and its files under `files/` (see [FORMAT.md](FORMAT.md)).
+   Give it a `category` from [categories.toml](categories.toml). Alternatives
+   of one mod, such as several resolutions, go under `variants/<variant id>/`,
+   one folder each, and the menu offers them as one choice.
    Mods whose licence does not allow redistribution get a link entry instead.
 2. Run `python3 tools/index.py` (Python 3.11 or later) and commit `index.json`
    with the mod.
