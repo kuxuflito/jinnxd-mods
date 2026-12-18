@@ -45,7 +45,7 @@ Licensed GPL-3.0-or-later (`LICENSE`), as its sources are.
 
 ## Compatibility
 
-The variants share no byte with the FPS Unlock mod. FPS Unlock uses padding
+The variants share no byte with the Dynamic FPS mod. Dynamic FPS uses padding
 in `main+0x3C463A0..0x3C47000` but leaves `main+0x3C46F10..0x3C46F1C` free,
 where Fritchii places the texture pool routine next to the same frame-step
 and water routines. `source/build_variants.py` checks this whenever it
@@ -72,5 +72,5 @@ python3 -I build_variants.py <Fritchii>/src/core/file_sys/patch_manager.cpp main
 
 The script reads Fritchii's records, checks the build id, the original word
 at every hook site and that the routine's words are free padding in the game,
-checks for overlap with FPS Unlock, and writes every variant's
+checks for overlap with Dynamic FPS, and writes every variant's
 `exefs/render_resolution.pchtxt`.

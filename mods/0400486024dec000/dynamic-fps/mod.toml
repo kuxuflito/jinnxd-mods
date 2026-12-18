@@ -1,4 +1,4 @@
-name = "FPS Unlock"
+name = "Dynamic FPS"
 version = "1.0.0"
 platform = "nx2"
 category = "frame-rate"

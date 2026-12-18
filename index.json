@@ -133,8 +133,8 @@
     },
     {
       "application_id": "0400486024dec000",
-      "id": "fps-unlock",
-      "name": "FPS Unlock",
+      "id": "dynamic-fps",
+      "name": "Dynamic FPS",
       "version": "1.0.0",
       "platform": "nx2",
       "category": "frame-rate",
@@ -163,12 +163,12 @@
       "variants": [],
       "files": [
         {
-          "source": "mods/0400486024dec000/fps-unlock/files/exefs/fps_unlock.pchtxt",
+          "source": "mods/0400486024dec000/dynamic-fps/files/exefs/dynamic_fps.pchtxt",
           "destination": "mod",
           "variant": null,
-          "path": "exefs/fps_unlock.pchtxt",
-          "size": 6439,
-          "sha256": "3ae24c9d2a74bf6724f025b8030e2f700c98bfb420400e79430190fa3b3b5e86"
+          "path": "exefs/dynamic_fps.pchtxt",
+          "size": 6440,
+          "sha256": "a37953100517a85d0e3a251d6e023247a7cb4283e93c986a58e888f32869c19a"
         }
       ]
     },

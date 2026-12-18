@@ -1,4 +1,4 @@
-# FPS Unlock for Ocarina of Time (Switch 2) 1.1.1
+# Dynamic FPS for Ocarina of Time (Switch 2) 1.1.1
 
 The game keeps real-time speed from 10 FPS up to the emulator's frame limit.
 Below 10 FPS it slows down.
@@ -40,7 +40,7 @@ From `source/`:
 
 ```
 python3 -I extract_records.py <Fritchii>/src/core/file_sys/patch_manager.cpp records.py
-python3 -I build_pchtxt.py ../files/exefs/fps_unlock.pchtxt
+python3 -I build_pchtxt.py ../files/exefs/dynamic_fps.pchtxt
 ```
 
 `check_mod.py` checks the patch against a decoded `main` and needs capstone.
