@@ -1,0 +1,21 @@
+@nsobid-277178B7DBA1B6D4949A84778D4ABC58B31B34F5
+
+# The Legend of Zelda Tears of the Kingdom [0100F2C0115B6000] 1.4.3 - render resolution 2560x1440
+
+@flag offset_shift 0x100
+
+@enabled
+00585E38 2A0D090B // add w10, w9, w9, lsl #3: 9 x the base width, for a 16:9 scene
+00585E48 2001221E // scvtf s0, w9: scene width = base width (the scene is the whole canvas)
+00585E54 40F1021E // scvtf s0, w10, #4: scene height = base width x 9 / 16
+005848A8 09F0A752 // mov w9, #1.0: dynamic resolution stays at 100 %
+00BDB578 084081D2 // mov x8, #2560: swapchain width
+00BDB584 08B4C0F2 // movk x8, #1440, lsl #32: swapchain height
+003DCB28 D3F3FF17 // b 0x3d9a74: the display configuration publishes the canvas below
+003D9A74 034081D2 // mov x3, #2560
+003D9A78 03B4C0F2 // movk x3, #1440, lsl #32
+003D9A7C F6020014 // b 0x3da654
+003DA654 630A00F9 // str x3, [x19, #0x10]: canvas size
+003DA658 64FC60D3 // lsr x4, x3, #32 (the replaced instruction)
+003DA65C 34090014 // b 0x3dcb2c: stores x3 as the active output
+@stop

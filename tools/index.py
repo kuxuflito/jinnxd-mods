@@ -22,10 +22,15 @@ APPLICATION_ID = re.compile(r"[0-9a-f]{16}")
 MOD_ID = re.compile(r"[a-z0-9]+(-[a-z0-9]+)*")
 BUILD_ID = re.compile(r"(?:[0-9A-F]{2}){8,32}")
 PLATFORMS = {"nx", "nx2"}
-MOD_DIRECTORIES = {"exefs", "romfs", "cheats"}
+MOD_DIRECTORIES = {"exefs", "romfs", "cheats", "shaders", "romfs_patches"}
 ALLOWED_ENTRIES = {"mod.toml", "LICENSE", "NOTICE", "README.md", "files", "variants", "sdcard", "source"}
 MAX_FILE_SIZE = 50 * 1024 * 1024
 NSOBID = re.compile(r"^@nsobid-([0-9A-Fa-f]+)\s*$", re.MULTILINE)
+STAGE_HASH = re.compile(r"[0-9a-f]{64}")
+REPLACEMENT_ACTIONS = {"skip", "copy", "upscale"}
+ENCODINGS = {"square-root-linear", "linear", "perceptual", "format"}
+FILE_ENCODINGS = {"none", "zstd"}
+HEX_BYTES = re.compile(r"(?:[0-9a-fA-F]{2})+")
 
 
 class Invalid(Exception):
@@ -72,14 +77,84 @@ def games(manifest):
     return result
 
 
-def settings(manifest):
-    value = manifest.get("settings", {})
-    require(isinstance(value, dict), "settings must be a table")
+def settings(table, name="settings"):
+    """The [settings] table of a mod or a variant: sections of scalar settings."""
+    value = table.get("settings", {})
+    require(isinstance(value, dict), f"{name} must be a table")
     for section, keys in value.items():
-        require(isinstance(keys, dict), f"settings.{section} must be a table")
+        require(isinstance(keys, dict), f"{name}.{section} must be a table")
         for key, setting in keys.items():
-            require(isinstance(setting, (str, int, float, bool)), f"settings.{section}.{key} must be a scalar")
+            require(isinstance(setting, (str, int, float, bool)), f"{name}.{section}.{key} must be a scalar")
     return value
+
+
+def check_handle(rule, key, where):
+    handle = rule.get(key)
+    require(isinstance(handle, dict) and set(handle) == {"bank", "offset"},
+            f"{where}: {key} must be {{ bank, offset }}")
+    bank, offset = handle["bank"], handle["offset"]
+    require(isinstance(bank, int) and not isinstance(bank, bool) and 0 <= bank <= 255,
+            f"{where}: {key}.bank must be 0 to 255")
+    require(isinstance(offset, int) and not isinstance(offset, bool) and offset >= 0 and offset % 4 == 0,
+            f"{where}: {key}.offset must be a non-negative multiple of 4")
+
+
+def check_replacements(path):
+    """shaders/replacements.toml: [[programs]] rules naming compute stages by stage hash."""
+    where = path.name
+    document = tomllib.loads(path.read_text(encoding="utf-8"))
+    require(set(document) <= {"programs"}, f"{where}: only [[programs]] is allowed")
+    programs = document.get("programs", [])
+    require(isinstance(programs, list) and programs, f"{where}: needs [[programs]] entries")
+    seen = set()
+    for number, rule in enumerate(programs, 1):
+        at = f"{where} program {number}"
+        require(isinstance(rule, dict), f"{at}: must be a table")
+        action = rule.get("action")
+        require(action in REPLACEMENT_ACTIONS, f"{at}: action must be one of {sorted(REPLACEMENT_ACTIONS)}")
+        image = action != "skip"
+        allowed = {"stage", "hash", "action"}
+        if image:
+            allowed |= {"input", "output", "input_encoding", "output_encoding"}
+        extra = set(rule) - allowed
+        require(not extra, f"{at}: unexpected keys {sorted(extra)}")
+        require(rule.get("stage") == "compute", f"{at}: stage must be \"compute\"")
+        stage_hash = rule.get("hash")
+        require(isinstance(stage_hash, str) and STAGE_HASH.fullmatch(stage_hash),
+                f"{at}: hash must be 64 lower-case hex digits")
+        require(stage_hash not in seen, f"{at}: stage {stage_hash} has another rule")
+        seen.add(stage_hash)
+        if image:
+            check_handle(rule, "input", at)
+            check_handle(rule, "output", at)
+            for key in ("input_encoding", "output_encoding"):
+                require(rule.get(key, "format") in ENCODINGS, f"{at}: {key} must be one of {sorted(ENCODINGS)}")
+
+
+def check_file_patch(path):
+    """romfs_patches/<game path>.toml: byte writes into one decoded game file."""
+    where = path.name
+    document = tomllib.loads(path.read_text(encoding="utf-8"))
+    require(set(document) == {"encoding", "writes"}, f"{where}: needs exactly encoding and [[writes]]")
+    require(document["encoding"] in FILE_ENCODINGS, f"{where}: encoding must be one of {sorted(FILE_ENCODINGS)}")
+    writes = document["writes"]
+    require(isinstance(writes, list) and writes, f"{where}: needs [[writes]] entries")
+    spans = []
+    for number, write in enumerate(writes, 1):
+        at = f"{where} write {number}"
+        require(isinstance(write, dict) and set(write) == {"offset", "original", "bytes"},
+                f"{at}: has exactly offset, original and bytes")
+        offset = write["offset"]
+        require(isinstance(offset, int) and not isinstance(offset, bool) and offset >= 0,
+                f"{at}: offset must be a non-negative integer")
+        for key in ("original", "bytes"):
+            require(isinstance(write[key], str) and HEX_BYTES.fullmatch(write[key]),
+                    f"{at}: {key} must be hex bytes")
+        require(len(write["original"]) == len(write["bytes"]), f"{at}: original and bytes differ in length")
+        spans.append((offset, offset + len(write["bytes"]) // 2))
+    spans.sort()
+    for (_, end), (start, _) in zip(spans, spans[1:]):
+        require(end <= start, f"{where}: writes overlap")
 
 
 def file_entries(mod_dir, directory, destination, variant=None):
@@ -92,6 +167,13 @@ def file_entries(mod_dir, directory, destination, variant=None):
         if destination == "mod":
             require(relative.parts[0] in MOD_DIRECTORIES,
                     f"{directory}/{relative} is outside {sorted(MOD_DIRECTORIES)}")
+            if relative.parts[0] == "shaders":
+                require(relative.as_posix() == "shaders/replacements.toml",
+                        f"{directory}/{relative}: shaders/ holds replacements.toml only")
+                check_replacements(path)
+            if relative.parts[0] == "romfs_patches":
+                require(path.suffix == ".toml", f"{directory}/{relative}: romfs_patches/ holds .toml files only")
+                check_file_patch(path)
         data = path.read_bytes()
         require(len(data) <= MAX_FILE_SIZE, f"{directory}/{relative} is larger than {MAX_FILE_SIZE} bytes")
         entries.append({
@@ -137,11 +219,13 @@ def variants(manifest, mod_dir):
     require(isinstance(entries, list), "variants must be a [[variants]] list")
     result = []
     for variant in entries:
-        require(set(variant) == {"id", "name"}, "each [[variants]] entry has id and name only")
+        require(isinstance(variant, dict) and {"id", "name"} <= set(variant) <= {"id", "name", "settings"},
+                "each [[variants]] entry has id, name and optionally [variants.settings]")
         require(isinstance(variant["id"], str) and MOD_ID.fullmatch(variant["id"]),
                 f"variant id {variant['id']!r} must be lower-case words joined by '-'")
         require(isinstance(variant["name"], str) and variant["name"], "variant names are strings")
-        result.append({"id": variant["id"], "name": variant["name"]})
+        result.append({"id": variant["id"], "name": variant["name"],
+                       "settings": settings(variant, f"variant {variant['id']} settings")})
     root = mod_dir / "variants"
     folders = sorted(p.name for p in root.iterdir()) if root.exists() else []
     listed = [v["id"] for v in result]

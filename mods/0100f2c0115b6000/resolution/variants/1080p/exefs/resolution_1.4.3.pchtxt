@@ -1,0 +1,12 @@
+@nsobid-277178B7DBA1B6D4949A84778D4ABC58B31B34F5
+
+# The Legend of Zelda Tears of the Kingdom [0100F2C0115B6000] 1.4.3 - render resolution 1920x1080
+
+@flag offset_shift 0x100
+
+@enabled
+00585E38 2A0D090B // add w10, w9, w9, lsl #3: 9 x the base width, for a 16:9 scene
+00585E48 2001221E // scvtf s0, w9: scene width = base width (the scene is the whole canvas)
+00585E54 40F1021E // scvtf s0, w10, #4: scene height = base width x 9 / 16
+005848A8 09F0A752 // mov w9, #1.0: dynamic resolution stays at 100 %
+@stop

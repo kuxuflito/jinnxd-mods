@@ -1,0 +1,43 @@
+name = "Render Resolution"
+version = "1.0.0"
+platform = "nx"
+category = "resolution"
+summary = "Renders the 3D scene and the picture at one fixed size, 1280x720 to 3840x2160, instead of the game's dynamic 1600x900 in a 1920x1080 picture."
+authors = ["kuxuflito"]
+licence = "MIT"
+
+[[games]]
+version = "1.4.3"
+build_id = "277178B7DBA1B6D4949A84778D4ABC58B31B34F5"
+
+[[variants]]
+id = "720p"
+name = "1280x720"
+
+[[variants]]
+id = "1080p"
+name = "1920x1080"
+
+[variants.settings.system]
+dram_size = "gi_b8"
+
+[[variants]]
+id = "1440p"
+name = "2560x1440"
+
+[variants.settings.system]
+dram_size = "gi_b8"
+
+[[variants]]
+id = "1800p"
+name = "3200x1800"
+
+[variants.settings.system]
+dram_size = "gi_b8"
+
+[[variants]]
+id = "2160p"
+name = "3840x2160"
+
+[variants.settings.system]
+dram_size = "gi_b8"

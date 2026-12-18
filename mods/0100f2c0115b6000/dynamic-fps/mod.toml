@@ -1,0 +1,15 @@
+name = "Dynamic FPS"
+version = "1.0.0"
+platform = "nx"
+category = "frame-rate"
+summary = "Unlocks the frame rate up to the emulator's limit and keeps game speed tied to real time."
+authors = ["kuxuflito"]
+licence = "MIT"
+
+[[games]]
+version = "1.4.3"
+build_id = "277178B7DBA1B6D4949A84778D4ABC58B31B34F5"
+
+[settings.system]
+vsync = "custom"
+custom_refresh_rate = 120
