@@ -1,0 +1,36 @@
+name = "Render Resolution"
+version = "1.0.0"
+platform = "nx"
+category = "resolution"
+summary = "Renders the docked game at a higher resolution: the 3D scene, the HUD and the image the game presents."
+authors = ["kuxuflito"]
+licence = "MIT"
+
+[[games]]
+version = "1.9.0"
+build_id = "CD57B23FA4BBAD65803D9788C01821EE"
+
+[[variants]]
+id = "1080p"
+name = "1920x1080"
+
+[[variants]]
+id = "1440p"
+name = "2560x1440"
+
+[variants.settings.system]
+dram_size = "gi_b6"
+
+[[variants]]
+id = "1800p"
+name = "3200x1800"
+
+[variants.settings.system]
+dram_size = "gi_b6"
+
+[[variants]]
+id = "2160p"
+name = "3840x2160"
+
+[variants.settings.system]
+dram_size = "gi_b6"

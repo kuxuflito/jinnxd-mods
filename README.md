@@ -15,6 +15,7 @@ A fork or a mirror with the same layout works at its own URL.
 | Game | Mod | Game version | Licence |
 |---|---|---|---|
 | The Legend of Zelda: Breath of the Wild | [Dynamic FPS](mods/01007ef00011e000/dynamic-fps) | 1.9.0 | MIT |
+| The Legend of Zelda: Breath of the Wild | [Render Resolution](mods/01007ef00011e000/resolution), 1080p to 2160p | 1.9.0 | MIT |
 | The Legend of Zelda: Tears of the Kingdom | [Dynamic FPS](mods/0100f2c0115b6000/dynamic-fps) | 1.4.3 | MIT |
 | The Legend of Zelda: Tears of the Kingdom | [Render Resolution](mods/0100f2c0115b6000/resolution), 720p to 2160p | 1.4.3 | MIT |
 | The Legend of Zelda: Ocarina of Time (Switch 2) | [Dynamic FPS](mods/0400486024dec000/dynamic-fps) | 1.1.1 | GPL-3.0-or-later |
