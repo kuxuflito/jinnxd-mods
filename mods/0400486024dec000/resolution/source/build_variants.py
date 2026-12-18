@@ -10,7 +10,7 @@ game's 1.0). The script checks:
 - the NSO's build id;
 - the original word at every site Fritchii checks, and that every word of the
   texture pool routine is zero (free padding) in the game;
-- that no record overlaps a byte the FPS Unlock mod writes.
+- that no record overlaps a byte the Dynamic FPS mod writes.
 
 Usage: python3 -I build_variants.py FRITCHII_PATCH_MANAGER_CPP MAIN_NSO VARIANTS_DIR
 MAIN_NSO is the game's main with its segments decoded (nso_image.py reads it).
@@ -28,9 +28,9 @@ NSO_HEADER = 0x100
 FULL_WIDTH, FULL_HEIGHT = 2560, 1440
 # The render heights below 1440p, each with its Fritchii record list.
 SCALED_HEIGHTS = [360, 540, 720, 810, 900, 1080, 1260]
-FPS_UNLOCK_PCHTXT = os.path.join(
+DYNAMIC_FPS_PCHTXT = os.path.join(
     os.path.dirname(os.path.abspath(__file__)),
-    "..", "..", "fps-unlock", "files", "exefs", "fps_unlock.pchtxt",
+    "..", "..", "dynamic-fps", "files", "exefs", "dynamic_fps.pchtxt",
 )
 PCHTXT_NAME = "render_resolution.pchtxt"
 
@@ -117,7 +117,7 @@ def written_bytes(pchtxt_path):
     return written
 
 
-def check(records, image, fps_unlock_bytes):
+def check(records, image, dynamic_fps_bytes):
     problems = []
     for offset, data, original in records:
         if original is not None:
@@ -126,8 +126,8 @@ def check(records, image, fps_unlock_bytes):
                 problems.append(f"main+0x{offset:x} holds 0x{current:08x}, expected 0x{original:08x}")
         elif any(image[offset:offset + len(data)]):
             problems.append(f"main+0x{offset:x}..0x{offset + len(data):x} is not free padding")
-        if fps_unlock_bytes.intersection(range(offset, offset + len(data))):
-            problems.append(f"main+0x{offset:x} overlaps the FPS Unlock mod")
+        if dynamic_fps_bytes.intersection(range(offset, offset + len(data))):
+            problems.append(f"main+0x{offset:x} overlaps the Dynamic FPS mod")
     return problems
 
 
@@ -164,13 +164,13 @@ def main():
     if one != render_scale_instruction(0x3F80):
         raise SystemExit("RENDER_SCALE_ONE is not mov w9, #0x3f800000")
 
-    fps_unlock_bytes = written_bytes(FPS_UNLOCK_PCHTXT)
+    dynamic_fps_bytes = written_bytes(DYNAMIC_FPS_PCHTXT)
     problems = []
     for height, scale, records in sorted(variants):
         offsets = [offset for offset, _data, _original in records]
         if len(set(offsets)) != len(offsets):
             problems.append(f"{height}p: two records write the same offset")
-        problems += [f"{height}p: {problem}" for problem in check(records, image, fps_unlock_bytes)]
+        problems += [f"{height}p: {problem}" for problem in check(records, image, dynamic_fps_bytes)]
         width = round(FULL_WIDTH * scale)
         path = os.path.join(variants_dir, f"{height}p", "exefs", PCHTXT_NAME)
         write_pchtxt(path, f"Render resolution {width}x{height}", records)
@@ -179,7 +179,7 @@ def main():
         for problem in problems:
             print("PROBLEM: " + problem)
         raise SystemExit(1)
-    print("every original word matches, the routine's words are free, no overlap with FPS Unlock")
+    print("every original word matches, the routine's words are free, no overlap with Dynamic FPS")
 
 
 if __name__ == "__main__":

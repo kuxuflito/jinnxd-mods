@@ -1,5 +1,5 @@
 @nsobid-E0F3CCFAF50065AE4EA01EB5AEB13B1A45DA3348
-# FPS Unlock for Ocarina of Time (GPL-3.0-or-later, from Fritchii and Lichii)
+# Dynamic FPS for Ocarina of Time (GPL-3.0-or-later, from Fritchii and Lichii)
 @flag offset_shift 0x100
 @enabled
 000475F8 4AFEEF94

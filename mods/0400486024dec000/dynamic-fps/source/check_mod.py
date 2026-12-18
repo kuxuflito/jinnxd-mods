@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Static check of the FPS-Unlock pchtxt against the game's main NSO.
+"""Static check of the Dynamic FPS pchtxt against the game's main NSO.
 
 - build id of the NSO;
 - every hook record's original word, every cave word zero before patching;

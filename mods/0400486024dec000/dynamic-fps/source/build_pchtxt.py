@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Derived from Fritchii and Lichii; GPL-3.0-or-later.
-"""Writes the FPS-Unlock pchtxt from records.py.
+"""Writes the Dynamic FPS pchtxt from records.py.
 
 The records are Fritchii's high refresh mode for Ocarina of Time (main build
 E0F3CCFA...). The real-time step routine at main+0x3C46E00 is changed to
@@ -72,7 +72,7 @@ def main():
     records = final_records()
     lines = [
         f"@nsobid-{BUILD_ID}",
-        "# FPS Unlock for Ocarina of Time (GPL-3.0-or-later, from Fritchii and Lichii)",
+        "# Dynamic FPS for Ocarina of Time (GPL-3.0-or-later, from Fritchii and Lichii)",
         f"@flag offset_shift 0x{NSO_HEADER:x}",
         "@enabled",
     ]
