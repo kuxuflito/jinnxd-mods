@@ -1,5 +1,47 @@
 {
   "format": 1,
+  "categories": [
+    {
+      "id": "frame-rate",
+      "name": "Frame rate",
+      "exclusive": true
+    },
+    {
+      "id": "resolution",
+      "name": "Resolution",
+      "exclusive": true
+    },
+    {
+      "id": "graphics",
+      "name": "Graphics",
+      "exclusive": false
+    },
+    {
+      "id": "gameplay",
+      "name": "Gameplay",
+      "exclusive": false
+    },
+    {
+      "id": "interface",
+      "name": "Interface",
+      "exclusive": false
+    },
+    {
+      "id": "fixes",
+      "name": "Fixes",
+      "exclusive": false
+    },
+    {
+      "id": "cheats",
+      "name": "Cheats",
+      "exclusive": false
+    },
+    {
+      "id": "other",
+      "name": "Other",
+      "exclusive": false
+    }
+  ],
   "mods": [
     {
       "application_id": "01007ef00011e000",
@@ -8,13 +50,12 @@
       "version": "1.1",
       "platform": "nx",
       "distribution": "link",
+      "category": "frame-rate",
       "summary": "Static 60 FPS patch; the game slows down below 60 FPS. Its licence does not allow redistribution.",
       "authors": [],
       "licence": null,
       "url": "https://www.nexusmods.com/legendofzeldabreathofthewild/mods/119",
-      "conflicts": [
-        "dynamic-fps"
-      ],
+      "conflicts": [],
       "games": [
         {
           "version": "1.9.0",
@@ -22,6 +63,7 @@
         }
       ],
       "settings": {},
+      "variants": [],
       "files": []
     },
     {
@@ -31,15 +73,14 @@
       "version": "1.0.0",
       "platform": "nx",
       "distribution": "hosted",
+      "category": "frame-rate",
       "summary": "Unlocks the frame rate up to the emulator's limit and keeps game speed tied to real time.",
       "authors": [
         "kuxuflito"
       ],
       "licence": "MIT",
       "url": null,
-      "conflicts": [
-        "60fps"
-      ],
+      "conflicts": [],
       "games": [
         {
           "version": "1.9.0",
@@ -52,10 +93,12 @@
           "custom_refresh_rate": 120
         }
       },
+      "variants": [],
       "files": [
         {
           "source": "mods/01007ef00011e000/dynamic-fps/files/exefs/dynamic_fps_1.9.0.pchtxt",
           "destination": "mod",
+          "variant": null,
           "path": "exefs/dynamic_fps_1.9.0.pchtxt",
           "size": 2306,
           "sha256": "8129cdddb7586a3624f39da8b87aaad3c2fadd794a566fc4de55b07b1632f860"
@@ -69,6 +112,7 @@
       "version": "1.9.0",
       "platform": "nx",
       "distribution": "link",
+      "category": "resolution",
       "summary": "Fl4sh9174's 1920x1080, 2048x1152, 21:9 and dynamic resolution patches. Published without a licence, so only linked.",
       "authors": [
         "Fl4sh9174"
@@ -83,6 +127,7 @@
         }
       ],
       "settings": {},
+      "variants": [],
       "files": []
     },
     {
@@ -92,6 +137,7 @@
       "version": "3.0.0-totk143.1",
       "platform": "nx",
       "distribution": "hosted",
+      "category": "frame-rate",
       "summary": "MaxLastBreath's UltraCam 3.0 (frame rate, resolution and camera options) with its hook patterns updated for 1.4.3.",
       "authors": [
         "MaxLastBreath",
@@ -107,10 +153,12 @@
         }
       ],
       "settings": {},
+      "variants": [],
       "files": [
         {
           "source": "mods/0100f2c0115b6000/ultracam/files/exefs/main.npdm",
           "destination": "mod",
+          "variant": null,
           "path": "exefs/main.npdm",
           "size": 1580,
           "sha256": "d593a80e5e53f8603afab0655af31bac0aa37ebf8ab8e205017e38b581d9a006"
@@ -118,6 +166,7 @@
         {
           "source": "mods/0100f2c0115b6000/ultracam/files/exefs/subsdk3",
           "destination": "mod",
+          "variant": null,
           "path": "exefs/subsdk3",
           "size": 2036776,
           "sha256": "3c1fa43151df2b6d4b278feb88e86a0c527a34e33328ec2ced2d4f74cdd550a5"
@@ -125,6 +174,7 @@
         {
           "source": "mods/0100f2c0115b6000/ultracam/sdcard/UltraCam/TOTK/Config/maxlastbreath.ini",
           "destination": "sdcard",
+          "variant": null,
           "path": "UltraCam/TOTK/Config/maxlastbreath.ini",
           "size": 56,
           "sha256": "49d5fca90e9ade7f7f221f31ff462bd418a37bb6981fa5aa732270fe9205d8ee"
@@ -138,6 +188,7 @@
       "version": "1.0.0",
       "platform": "nx2",
       "distribution": "hosted",
+      "category": "frame-rate",
       "summary": "Fritchii's high refresh rate patches with Lichii's frame step limits: real-time game speed from 10 FPS up to the emulator's limit.",
       "authors": [
         "Fritchii contributors",
@@ -160,10 +211,12 @@
           "custom_refresh_rate": 120
         }
       },
+      "variants": [],
       "files": [
         {
           "source": "mods/0400486024dec000/fps-unlock/files/exefs/fps_unlock.pchtxt",
           "destination": "mod",
+          "variant": null,
           "path": "exefs/fps_unlock.pchtxt",
           "size": 6439,
           "sha256": "3ae24c9d2a74bf6724f025b8030e2f700c98bfb420400e79430190fa3b3b5e86"

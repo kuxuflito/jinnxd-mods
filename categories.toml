@@ -1,0 +1,42 @@
+# Menu categories, in menu order. An exclusive category allows at most one
+# enabled mod per game, so the menu shows it as a single choice.
+
+[[categories]]
+id = "frame-rate"
+name = "Frame rate"
+exclusive = true
+
+[[categories]]
+id = "resolution"
+name = "Resolution"
+exclusive = true
+
+[[categories]]
+id = "graphics"
+name = "Graphics"
+exclusive = false
+
+[[categories]]
+id = "gameplay"
+name = "Gameplay"
+exclusive = false
+
+[[categories]]
+id = "interface"
+name = "Interface"
+exclusive = false
+
+[[categories]]
+id = "fixes"
+name = "Fixes"
+exclusive = false
+
+[[categories]]
+id = "cheats"
+name = "Cheats"
+exclusive = false
+
+[[categories]]
+id = "other"
+name = "Other"
+exclusive = false
