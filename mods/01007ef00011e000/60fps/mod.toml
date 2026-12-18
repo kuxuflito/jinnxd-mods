@@ -1,0 +1,11 @@
+name = "60 FPS"
+version = "1.1"
+platform = "nx"
+distribution = "link"
+summary = "Static 60 FPS patch; the game slows down below 60 FPS. Its licence does not allow redistribution."
+url = "https://www.nexusmods.com/legendofzeldabreathofthewild/mods/119"
+conflicts = ["dynamic-fps"]
+
+[[games]]
+version = "1.9.0"
+build_id = "CD57B23FA4BBAD65803D9788C01821EE"
