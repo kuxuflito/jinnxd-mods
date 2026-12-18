@@ -29,8 +29,10 @@ Licensed GPL-3.0-or-later (`LICENSE`), as its sources are.
 - The step helper has 15 slots; when more counters update in one frame, a new
   counter runs fast for that frame.
 - The step lags sudden frame-time changes by a few frames.
-- Other code mods that use the padding at `main+0x3C463A0..0x3C47000` collide
-  with it.
+- It writes code into padding between `main+0x3C463A0` and `0x3C47000`,
+  leaving `main+0x3C46F10..0x3C46F1C` free (the Render Resolution mod's
+  texture pool routine sits there). Other code mods that write elsewhere in
+  that range collide with it.
 
 ## Rebuilding
 

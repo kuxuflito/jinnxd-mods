@@ -171,6 +171,132 @@
           "sha256": "3ae24c9d2a74bf6724f025b8030e2f700c98bfb420400e79430190fa3b3b5e86"
         }
       ]
+    },
+    {
+      "application_id": "0400486024dec000",
+      "id": "resolution",
+      "name": "Render Resolution",
+      "version": "1.0.0",
+      "platform": "nx2",
+      "category": "resolution",
+      "summary": "Fixes the docked 3D render size instead of the game's dynamic resolution: 640x360 to 2560x1440. The game scales the scene to its 1440p picture.",
+      "authors": [
+        "Fritchii contributors",
+        "Lichii contributors",
+        "ProfessorTee",
+        "RsMan-Dev",
+        "kuxuflito"
+      ],
+      "licence": "GPL-3.0-or-later",
+      "url": "https://github.com/Frizti/Fritchii",
+      "conflicts": [],
+      "games": [
+        {
+          "version": "1.1.1",
+          "build_id": "E0F3CCFAF50065AE4EA01EB5AEB13B1A45DA3348"
+        }
+      ],
+      "settings": {},
+      "variants": [
+        {
+          "id": "360p",
+          "name": "640x360"
+        },
+        {
+          "id": "540p",
+          "name": "960x540"
+        },
+        {
+          "id": "720p",
+          "name": "1280x720"
+        },
+        {
+          "id": "810p",
+          "name": "1440x810"
+        },
+        {
+          "id": "900p",
+          "name": "1600x900"
+        },
+        {
+          "id": "1080p",
+          "name": "1920x1080"
+        },
+        {
+          "id": "1260p",
+          "name": "2240x1260"
+        },
+        {
+          "id": "1440p",
+          "name": "2560x1440"
+        }
+      ],
+      "files": [
+        {
+          "source": "mods/0400486024dec000/resolution/variants/360p/exefs/render_resolution.pchtxt",
+          "destination": "mod",
+          "variant": "360p",
+          "path": "exefs/render_resolution.pchtxt",
+          "size": 259,
+          "sha256": "270b184b54cc90b91a510d42a700da5789e8dbdaef95bf727718ae9a6faf6074"
+        },
+        {
+          "source": "mods/0400486024dec000/resolution/variants/540p/exefs/render_resolution.pchtxt",
+          "destination": "mod",
+          "variant": "540p",
+          "path": "exefs/render_resolution.pchtxt",
+          "size": 259,
+          "sha256": "bacbf139776eaee6c69be88c19a6ef801a0c43d399ddd8b05eeaeafb47abd9b9"
+        },
+        {
+          "source": "mods/0400486024dec000/resolution/variants/720p/exefs/render_resolution.pchtxt",
+          "destination": "mod",
+          "variant": "720p",
+          "path": "exefs/render_resolution.pchtxt",
+          "size": 260,
+          "sha256": "18554e2b67e4e35bcd292521476fd20f8cab21d10e2fbd19e240a0fc682cce9d"
+        },
+        {
+          "source": "mods/0400486024dec000/resolution/variants/810p/exefs/render_resolution.pchtxt",
+          "destination": "mod",
+          "variant": "810p",
+          "path": "exefs/render_resolution.pchtxt",
+          "size": 260,
+          "sha256": "b5a2f3775c2d36fe8b37da799b52bf351a185a51fc5a8b3b9f4ab4877a6e232e"
+        },
+        {
+          "source": "mods/0400486024dec000/resolution/variants/900p/exefs/render_resolution.pchtxt",
+          "destination": "mod",
+          "variant": "900p",
+          "path": "exefs/render_resolution.pchtxt",
+          "size": 260,
+          "sha256": "9e6adbccd58244cbf4f3cd6b1e80f208d75f695b85c62712db95710b8b279464"
+        },
+        {
+          "source": "mods/0400486024dec000/resolution/variants/1080p/exefs/render_resolution.pchtxt",
+          "destination": "mod",
+          "variant": "1080p",
+          "path": "exefs/render_resolution.pchtxt",
+          "size": 261,
+          "sha256": "c692d9e00ff751d444c5f5e2db5b2fd3cadf288ee7ade2ed3b07d79813a60f3e"
+        },
+        {
+          "source": "mods/0400486024dec000/resolution/variants/1260p/exefs/render_resolution.pchtxt",
+          "destination": "mod",
+          "variant": "1260p",
+          "path": "exefs/render_resolution.pchtxt",
+          "size": 261,
+          "sha256": "2b31e125b0df6d133c66a4fc6b774c9c489400cdffb9f978f1444e6e3833a06e"
+        },
+        {
+          "source": "mods/0400486024dec000/resolution/variants/1440p/exefs/render_resolution.pchtxt",
+          "destination": "mod",
+          "variant": "1440p",
+          "path": "exefs/render_resolution.pchtxt",
+          "size": 243,
+          "sha256": "70ecffc06008616534827e55fbf0526ed3596592013487ec6c57d1e23f7b63b3"
+        }
+      ]
     }
   ]
 }

@@ -17,6 +17,7 @@ A fork or a mirror with the same layout works at its own URL.
 | The Legend of Zelda: Breath of the Wild | [Dynamic FPS](mods/01007ef00011e000/dynamic-fps) | 1.9.0 | MIT |
 | The Legend of Zelda: Tears of the Kingdom | [UltraCam](mods/0100f2c0115b6000/ultracam) | 1.4.3 | CC BY-NC 2.0 |
 | The Legend of Zelda: Ocarina of Time (Switch 2) | [FPS Unlock](mods/0400486024dec000/fps-unlock) | 1.1.1 | GPL-3.0-or-later |
+| The Legend of Zelda: Ocarina of Time (Switch 2) | [Render Resolution](mods/0400486024dec000/resolution), 360p to 1440p | 1.1.1 | GPL-3.0-or-later |
 
 ## Adding a mod
 
