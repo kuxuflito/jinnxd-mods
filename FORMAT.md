@@ -16,9 +16,9 @@ mods/<application id>/<mod id>/
   LICENSE                               the mod's licence
   NOTICE                                further notices the licence requires (optional)
   README.md                             details for people (optional)
-  files/exefs/ files/romfs/ files/cheats/
+  files/exefs/ files/romfs/ files/cheats/ files/shaders/ files/romfs_patches/
                                         installed as the emulator's mod folder
-  variants/<variant id>/exefs/ .../romfs/ .../cheats/
+  variants/<variant id>/exefs/ .../romfs/ .../cheats/ .../shaders/ .../romfs_patches/
                                         instead of files/: one installed folder per variant
   sdcard/                               installed into the emulator's SD card root (optional)
   source/                               what the mod is built from (optional, never installed)
@@ -53,14 +53,57 @@ order of the entries is the menu's order.
 | `url` | string | no | The mod's home page or source. |
 | `conflicts` | list of mod ids | no | Mods of the same game, in other categories, that must not be enabled together with this one. Either side listing the other is enough. |
 | `[[games]]` | table list | yes | Each game build the mod fits: `version` (display version, such as `"1.9.0"`) and `build_id`. |
-| `[[variants]]` | table list | with `variants/` | Each variant: `id` (its folder in `variants/`) and `name`, in menu order. At least two. |
+| `[[variants]]` | table list | with `variants/` | Each variant: `id` (its folder in `variants/`), `name` and optional `[variants.settings]`, in menu order. At least two. |
 | `[settings]` | tables | no | Per-game emulator settings the mod needs, in the layout of the emulator's per-game settings file, for example `[settings.system]` with `vsync = "custom"`. |
+
+A variant's `[variants.settings]` has the shape of `[settings]`. Enabling the
+variant offers the mod's settings and the variant's together, the variant's
+value winning on a setting both name; for example a 2160p variant can ask for
+more memory while the mod's other variants need nothing.
 
 `build_id` is the build id of the game's `main` module in upper-case hex, with
 trailing zero bytes removed or kept. Two build ids match when one is the other
 followed only by zero bytes. Every IPSwitch patch (`@nsobid-` line) and IPS
 patch (file name) under `files/exefs/` or a variant's `exefs/` must target a
 listed build.
+
+## shaders/replacements.toml
+
+A mod's `shaders/` folder holds `replacements.toml` and nothing else. It names
+GPU programs of the game that the emulator's host driver replaces with its own
+image operations. Each `[[programs]]` entry has:
+
+| Key | Value |
+|---|---|
+| `stage` | `"compute"`, the only stage format 1 accepts. |
+| `hash` | The stage hash: the SHA-256 of the stage's bytes from its code address through the end of its constant data, as 64 lower-case hex digits. The emulator logs each new compute stage hash at debug level. |
+| `action` | `"skip"`: the dispatch does not run. `"copy"`: a filtered copy of the input into the whole output. `"upscale"`: an FSR 1 upscale into a larger output, a filtered copy into an equal or smaller one. |
+| `input`, `output` | For `copy` and `upscale`: `{ bank = …, offset = … }`, the constant bank (0 to 255) and the byte offset (a multiple of 4) of the texture handle the program samples and of the image handle it writes. |
+| `input_encoding`, `output_encoding` | Optional, for `copy` and `upscale`: what the image holds, `"square-root-linear"`, `"linear"`, `"perceptual"` or `"format"` (the default: from the image format). |
+
+A stage hash appears once per file. When two enabled mods name the same stage,
+the emulator uses the rule of the mod whose folder sorts first. A rule that
+cannot run as written leaves the dispatch as the game issues it.
+
+## romfs_patches/
+
+A mod's `romfs_patches/` folder changes bytes of the game's RomFS files without
+shipping them. Below it the RomFS paths repeat, and the patch of the game file
+`<path>` is `romfs_patches/<path>.toml`, for example
+`romfs_patches/System/HeapSize/Product.Nin_NX_NVN.HeapDef.byml.zs.toml`:
+
+| Key | Value |
+|---|---|
+| `encoding` | How the game stores the file: `"none"` (as is) or `"zstd"` (a Zstandard stream without a dictionary). |
+| `[[writes]]` | At least one. `offset`: the byte offset in the decoded file. `original`: the bytes the game's file holds there, as hex digits. `bytes`: the bytes written in their place, as hex digits, the same length as `original`. |
+
+Writes of one file do not overlap, and no other keys are allowed. At launch the
+emulator reads the file as the game would see it with the enabled mods'
+`romfs/` folders, decodes it, checks every `original`, writes `bytes` and
+encodes it again. A patch applies whole or not at all: when its file is
+missing, does not decode, holds other bytes than `original`, or when a write
+overlaps one of an enabled mod whose folder sorts first, the emulator skips the
+patch with a warning and the game launches without it.
 
 ## index.json
 
@@ -104,7 +147,8 @@ listed build.
 ```
 
 Every key is always present; optional values are `null`, `[]` or `{}`. Mods are
-sorted by application id, then mod id. A file's `variant` names the variant it
+sorted by application id, then mod id. Each variant carries
+`id`, `name` and `settings` (`{}` when it has none). A file's `variant` names the variant it
 belongs to, or is `null` for `files/` and `sdcard/`. With variants, `path` is
 relative to the variant's folder.
 
@@ -134,7 +178,8 @@ relative to the variant's folder.
      one of its variants.
    - Enabling a mod or variant disables the other choices of its category when
      exclusive, its other variants, and the mods it conflicts with, then offers
-     its `settings` for the game's settings file. The emulator's per-game mod
+     its `settings`, with the chosen variant's added, for the game's settings
+     file. The emulator's per-game mod
      list records the result.
 5. **Update.** When the index has a different `version` for an installed mod,
    offer it as an update.

@@ -1,0 +1,14 @@
+# Grows DynamicTextureAllocatorMem and its parent Graphics heap (sizes in KiB, little-endian).
+encoding = "zstd"
+
+[[writes]]
+# DynamicTextureAllocatorMem: 113664 -> 163840 KiB
+offset = 0xaac
+original = "00bc0100"
+bytes = "00800200"
+
+[[writes]]
+# Graphics: 201728 -> 251904 KiB
+offset = 0xb68
+original = "00140300"
+bytes = "00d80300"

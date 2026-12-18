@@ -83,18 +83,55 @@
     },
     {
       "application_id": "0100f2c0115b6000",
-      "id": "ultracam",
-      "name": "UltraCam",
-      "version": "3.0.0-totk143.1",
+      "id": "dynamic-fps",
+      "name": "Dynamic FPS",
+      "version": "1.0.0",
       "platform": "nx",
       "category": "frame-rate",
-      "summary": "MaxLastBreath's UltraCam 3.0 (frame rate, resolution and camera options) with its hook patterns updated for 1.4.3.",
+      "summary": "Unlocks the frame rate up to the emulator's limit and keeps game speed tied to real time.",
       "authors": [
-        "MaxLastBreath",
         "kuxuflito"
       ],
-      "licence": "CC-BY-NC-2.0",
-      "url": "https://github.com/MaxLastBreath/nx-optimizer",
+      "licence": "MIT",
+      "url": null,
+      "conflicts": [],
+      "games": [
+        {
+          "version": "1.4.3",
+          "build_id": "277178B7DBA1B6D4949A84778D4ABC58B31B34F5"
+        }
+      ],
+      "settings": {
+        "system": {
+          "vsync": "custom",
+          "custom_refresh_rate": 120
+        }
+      },
+      "variants": [],
+      "files": [
+        {
+          "source": "mods/0100f2c0115b6000/dynamic-fps/files/exefs/dynamic_fps_1.4.3.pchtxt",
+          "destination": "mod",
+          "variant": null,
+          "path": "exefs/dynamic_fps_1.4.3.pchtxt",
+          "size": 2027,
+          "sha256": "364c1012b4ca99afae7a961f498a8f71e52ded5db698f586aadc6f6b4fa8aedf"
+        }
+      ]
+    },
+    {
+      "application_id": "0100f2c0115b6000",
+      "id": "resolution",
+      "name": "Render Resolution",
+      "version": "1.0.0",
+      "platform": "nx",
+      "category": "resolution",
+      "summary": "Renders the 3D scene and the picture at one fixed size, 1280x720 to 3840x2160, instead of the game's dynamic 1600x900 in a 1920x1080 picture.",
+      "authors": [
+        "kuxuflito"
+      ],
+      "licence": "MIT",
+      "url": null,
       "conflicts": [],
       "games": [
         {
@@ -103,31 +140,121 @@
         }
       ],
       "settings": {},
-      "variants": [],
+      "variants": [
+        {
+          "id": "720p",
+          "name": "1280x720",
+          "settings": {}
+        },
+        {
+          "id": "1080p",
+          "name": "1920x1080",
+          "settings": {
+            "system": {
+              "dram_size": "gi_b8"
+            }
+          }
+        },
+        {
+          "id": "1440p",
+          "name": "2560x1440",
+          "settings": {
+            "system": {
+              "dram_size": "gi_b8"
+            }
+          }
+        },
+        {
+          "id": "1800p",
+          "name": "3200x1800",
+          "settings": {
+            "system": {
+              "dram_size": "gi_b8"
+            }
+          }
+        },
+        {
+          "id": "2160p",
+          "name": "3840x2160",
+          "settings": {
+            "system": {
+              "dram_size": "gi_b8"
+            }
+          }
+        }
+      ],
       "files": [
         {
-          "source": "mods/0100f2c0115b6000/ultracam/files/exefs/main.npdm",
+          "source": "mods/0100f2c0115b6000/resolution/variants/720p/exefs/resolution_1.4.3.pchtxt",
           "destination": "mod",
-          "variant": null,
-          "path": "exefs/main.npdm",
-          "size": 1580,
-          "sha256": "d593a80e5e53f8603afab0655af31bac0aa37ebf8ab8e205017e38b581d9a006"
+          "variant": "720p",
+          "path": "exefs/resolution_1.4.3.pchtxt",
+          "size": 1002,
+          "sha256": "c6b5549a2eb84685757a7bfa972f75e3ce8bbd7c996c535263356a2c905a59f7"
         },
         {
-          "source": "mods/0100f2c0115b6000/ultracam/files/exefs/subsdk3",
+          "source": "mods/0100f2c0115b6000/resolution/variants/1080p/exefs/resolution_1.4.3.pchtxt",
           "destination": "mod",
-          "variant": null,
-          "path": "exefs/subsdk3",
-          "size": 2036776,
-          "sha256": "3c1fa43151df2b6d4b278feb88e86a0c527a34e33328ec2ced2d4f74cdd550a5"
+          "variant": "1080p",
+          "path": "exefs/resolution_1.4.3.pchtxt",
+          "size": 509,
+          "sha256": "9591b7dfd62fe1feb3264ae288f12bc2c076f04bf5ed9efd9f86db15a015bdd0"
         },
         {
-          "source": "mods/0100f2c0115b6000/ultracam/sdcard/UltraCam/TOTK/Config/maxlastbreath.ini",
-          "destination": "sdcard",
-          "variant": null,
-          "path": "UltraCam/TOTK/Config/maxlastbreath.ini",
-          "size": 56,
-          "sha256": "49d5fca90e9ade7f7f221f31ff462bd418a37bb6981fa5aa732270fe9205d8ee"
+          "source": "mods/0100f2c0115b6000/resolution/variants/1080p/romfs_patches/System/HeapSize/Product.Nin_NX_NVN.HeapDef.byml.zs.toml",
+          "destination": "mod",
+          "variant": "1080p",
+          "path": "romfs_patches/System/HeapSize/Product.Nin_NX_NVN.HeapDef.byml.zs.toml",
+          "size": 333,
+          "sha256": "e6f008ff964ce74d3b9a952e55cf7d36dd4ce2e2b791e132e375e9661d7a1903"
+        },
+        {
+          "source": "mods/0100f2c0115b6000/resolution/variants/1440p/exefs/resolution_1.4.3.pchtxt",
+          "destination": "mod",
+          "variant": "1440p",
+          "path": "exefs/resolution_1.4.3.pchtxt",
+          "size": 1005,
+          "sha256": "6b2ccec428bdb139164362e37f42851c1f22812d8a3ac4e425476a7994054680"
+        },
+        {
+          "source": "mods/0100f2c0115b6000/resolution/variants/1440p/romfs_patches/System/HeapSize/Product.Nin_NX_NVN.HeapDef.byml.zs.toml",
+          "destination": "mod",
+          "variant": "1440p",
+          "path": "romfs_patches/System/HeapSize/Product.Nin_NX_NVN.HeapDef.byml.zs.toml",
+          "size": 333,
+          "sha256": "e31bc9a7767edf7beca15dd78e3e6c4ac97ca648a8160a2b4d581c55378f3bc1"
+        },
+        {
+          "source": "mods/0100f2c0115b6000/resolution/variants/1800p/exefs/resolution_1.4.3.pchtxt",
+          "destination": "mod",
+          "variant": "1800p",
+          "path": "exefs/resolution_1.4.3.pchtxt",
+          "size": 1005,
+          "sha256": "89984f4f5d4541bde481f5486d15924ac42bebd55ddcf82bd61f31192db243cd"
+        },
+        {
+          "source": "mods/0100f2c0115b6000/resolution/variants/1800p/romfs_patches/System/HeapSize/Product.Nin_NX_NVN.HeapDef.byml.zs.toml",
+          "destination": "mod",
+          "variant": "1800p",
+          "path": "romfs_patches/System/HeapSize/Product.Nin_NX_NVN.HeapDef.byml.zs.toml",
+          "size": 333,
+          "sha256": "75e3b453e5b85beacc66ee91b546145cc756b6ce07aed9b4a90ab25bfbc39761"
+        },
+        {
+          "source": "mods/0100f2c0115b6000/resolution/variants/2160p/exefs/resolution_1.4.3.pchtxt",
+          "destination": "mod",
+          "variant": "2160p",
+          "path": "exefs/resolution_1.4.3.pchtxt",
+          "size": 1005,
+          "sha256": "f6ca93a7423c4179d617620464ea3a424f2b72249a5a43b8793ff6abdd7c3b5e"
+        },
+        {
+          "source": "mods/0100f2c0115b6000/resolution/variants/2160p/romfs_patches/System/HeapSize/Product.Nin_NX_NVN.HeapDef.byml.zs.toml",
+          "destination": "mod",
+          "variant": "2160p",
+          "path": "romfs_patches/System/HeapSize/Product.Nin_NX_NVN.HeapDef.byml.zs.toml",
+          "size": 334,
+          "sha256": "79fdbf4169c7f74ead4dd55de0718cbf24a4d5b883382d1dfe8723c95f4ee9ac"
         }
       ]
     },
@@ -200,35 +327,43 @@
       "variants": [
         {
           "id": "360p",
-          "name": "640x360"
+          "name": "640x360",
+          "settings": {}
         },
         {
           "id": "540p",
-          "name": "960x540"
+          "name": "960x540",
+          "settings": {}
         },
         {
           "id": "720p",
-          "name": "1280x720"
+          "name": "1280x720",
+          "settings": {}
         },
         {
           "id": "810p",
-          "name": "1440x810"
+          "name": "1440x810",
+          "settings": {}
         },
         {
           "id": "900p",
-          "name": "1600x900"
+          "name": "1600x900",
+          "settings": {}
         },
         {
           "id": "1080p",
-          "name": "1920x1080"
+          "name": "1920x1080",
+          "settings": {}
         },
         {
           "id": "1260p",
-          "name": "2240x1260"
+          "name": "2240x1260",
+          "settings": {}
         },
         {
           "id": "1440p",
-          "name": "2560x1440"
+          "name": "2560x1440",
+          "settings": {}
         }
       ],
       "files": [
