@@ -1,0 +1,2048 @@
+#version 450
+#if defined(GL_ARB_gpu_shader_int64)
+#extension GL_ARB_gpu_shader_int64 : require
+#else
+#error No extension available for 64-bit integers.
+#endif
+#extension GL_EXT_mesh_shader : require
+#extension GL_EXT_buffer_reference2 : require
+#extension GL_KHR_shader_subgroup_basic : require
+#extension GL_KHR_shader_subgroup_ballot : require
+#extension GL_EXT_spirv_intrinsics : require
+#extension GL_KHR_shader_subgroup_shuffle : require
+spirv_execution_mode(extensions = ["SPV_KHR_float_controls"], capabilities = [4466], 4461, 32);
+spirv_execution_mode(extensions = ["SPV_KHR_float_controls"], capabilities = [4465], 4460, 32);
+layout(local_size_x = 32, local_size_y = 1, local_size_z = 1) in;
+layout(max_vertices = 96, max_primitives = 64, triangles) out;
+
+layout(buffer_reference) buffer uintPointer;
+layout(buffer_reference) buffer uvec2Pointer;
+layout(buffer_reference) buffer uvec4Pointer;
+layout(buffer_reference) buffer _9;
+layout(buffer_reference) buffer _10;
+layout(buffer_reference) buffer _11;
+layout(buffer_reference) buffer _23;
+layout(buffer_reference) buffer _26;
+layout(buffer_reference) buffer _32;
+layout(buffer_reference) buffer _35;
+
+struct _29
+{
+    uvec4 _m0[4];
+};
+
+struct _2456
+{
+    uint _m0;
+    uint _m1;
+};
+
+layout(buffer_reference, buffer_reference_align = 4) buffer uintPointer
+{
+    uint value;
+};
+
+layout(buffer_reference, buffer_reference_align = 8) buffer uvec2Pointer
+{
+    uvec2 value;
+};
+
+layout(buffer_reference, buffer_reference_align = 16) buffer uvec4Pointer
+{
+    uvec4 value;
+};
+
+layout(buffer_reference, std430) readonly buffer _9
+{
+    uint _m0;
+};
+
+layout(buffer_reference, buffer_reference_align = 8, std430) readonly buffer _10
+{
+    uint64_t _m0;
+};
+
+layout(buffer_reference, std430) readonly buffer _11
+{
+    uvec4 _m0;
+};
+
+layout(buffer_reference, std430) readonly buffer _23
+{
+    uint64_t _m0[];
+};
+
+layout(buffer_reference, buffer_reference_align = 4, std430) readonly buffer _26
+{
+    uvec4 _m0[4096];
+};
+
+layout(buffer_reference, buffer_reference_align = 64, std430) readonly buffer _32
+{
+    _29 _m0[1024];
+};
+
+layout(buffer_reference, buffer_reference_align = 4, std430) readonly buffer _35
+{
+    uvec4 _m0[110];
+};
+
+layout(push_constant, std430) uniform _40_42
+{
+    uint64_t _m0;
+    uint64_t _m1[5];
+    uint _m2;
+    uint _m3;
+    uint _m4;
+    uint _m5;
+    uint64_t _m6[24];
+} _42;
+
+layout(location = 0) out vec4 _76[96];
+layout(location = 1) out vec4 _77[96];
+layout(location = 2) out vec4 _78[96];
+layout(location = 3) out vec4 _79[96];
+layout(location = 4) out vec4 _80[96];
+layout(location = 5) out vec4 _81[96];
+layout(location = 6) out vec4 _82[96];
+uint _54[32] = uint[](0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u);
+shared uint _59[196];
+shared uint _64[1];
+
+spirv_instruction(set = "GLSL.std.450", id = 80) float spvNMax(float, float);
+spirv_instruction(set = "GLSL.std.450", id = 80) vec2 spvNMax(vec2, vec2);
+spirv_instruction(set = "GLSL.std.450", id = 80) vec3 spvNMax(vec3, vec3);
+spirv_instruction(set = "GLSL.std.450", id = 80) vec4 spvNMax(vec4, vec4);
+spirv_instruction(set = "GLSL.std.450", id = 81) float spvNClamp(float, float, float);
+spirv_instruction(set = "GLSL.std.450", id = 81) vec2 spvNClamp(vec2, vec2, vec2);
+spirv_instruction(set = "GLSL.std.450", id = 81) vec3 spvNClamp(vec3, vec3, vec3);
+spirv_instruction(set = "GLSL.std.450", id = 81) vec4 spvNClamp(vec4, vec4, vec4);
+
+void main()
+{
+    SetMeshOutputsEXT(96u, 64u);
+    if (gl_LocalInvocationID.x == 0u)
+    {
+        _64[0u] = 0u;
+    }
+    barrier();
+    int _207 = floatBitsToInt(uintBitsToFloat(gl_SubgroupInvocationID)) & 31;
+    _29 _211 = _32(_42._m6[16u])._m0[30u];
+    _29 _222 = _32(_42._m6[16u])._m0[30u];
+    _29 _228 = _32(_42._m6[16u])._m0[30u];
+    int _234 = int(_228._m0[1].x) + 12;
+    _29 _236 = _32(_42._m6[16u])._m0[30u];
+    uint _245 = uint(_234);
+    uint _258 = _35(_42._m0)._m0[108u].x;
+    uint _264 = _35(_42._m0)._m0[108u].y;
+    uint64_t _275 = _10(((uint64_t(_264) << 32u) | uint64_t(_258)) + (uint64_t(((uint((int(_222._m0[1].y) + (int((_211._m0[1].x < 0u) ? 4294967295u : 0u) & 1)) + (int((uint(_234) < _236._m0[1].x) ? 4294967295u : 0u) & 1)) << 2u) | (_245 >> 30u)) & 1023u) * 16ul))._m0;
+    uint _281 = uintPointer(_275 + uint64_t(_245 & 1073741823u)).value;
+    uint _287 = uint(_207) >> 1u;
+    int _292 = (floatBitsToInt(uintBitsToFloat(gl_WorkGroupID.x)) << 4) + int(_287);
+    bool _299 = (uint(_292) < 138240u) && (!(uint(_292) >= _281));
+    float _97 = 0.0;
+    if (!_299)
+    {
+        _97 = 0.0;
+    }
+    float _98 = uintBitsToFloat(_287);
+    float _99 = 0.0;
+    if (!_299)
+    {
+        _98 = 0.0;
+        _99 = 0.0;
+    }
+    float _100 = 0.0;
+    if (!_299)
+    {
+        _100 = 0.0;
+    }
+    float _101 = 0.0;
+    float _102 = 0.0;
+    if (!_299)
+    {
+        _101 = 0.0;
+        _102 = 0.0;
+    }
+    float _103 = 0.0;
+    if (!_299)
+    {
+        _103 = 0.0;
+    }
+    float _104 = 0.0;
+    float _105 = 0.0;
+    if (!_299)
+    {
+        _104 = 0.0;
+        _105 = 0.0;
+    }
+    int _107 = 0;
+    if (!_299)
+    {
+        _107 = 0;
+    }
+    int _108 = 0;
+    if (!_299)
+    {
+        _108 = 0;
+    }
+    int _109 = 0;
+    if (!_299)
+    {
+        _109 = 0;
+    }
+    int _110 = 0;
+    if (!_299)
+    {
+        _110 = 1036831949;
+    }
+    float _111 = 0.0;
+    if (!_299)
+    {
+        _111 = uintBitsToFloat(0x7fffffffu /* nan */);
+    }
+    float _112 = uintBitsToFloat(_281);
+    if (!_299)
+    {
+        _112 = uintBitsToFloat(0x7fc00000u /* nan */);
+    }
+    int _113 = 0;
+    if (!_299)
+    {
+        _113 = 5;
+    }
+    float _114 = 0.0;
+    if (!_299)
+    {
+        _114 = 0.0;
+    }
+    float _115 = 0.0;
+    if (!_299)
+    {
+        _115 = 0.0;
+    }
+    float _116 = 0.0;
+    if (!_299)
+    {
+        _116 = 0.0;
+    }
+    float _117 = _102;
+    float _118 = _101;
+    float _119 = _105;
+    float _120 = _104;
+    float _121 = _115;
+    float _122 = _116;
+    float _123 = _99;
+    float _124 = _112;
+    float _125 = _114;
+    int _126 = _109;
+    int _127 = _108;
+    int _128 = _107;
+    int _129 = _113;
+    float _130 = _97;
+    float _131 = _103;
+    float _132 = _100;
+    float _133 = _111;
+    float _134 = _98;
+    int _135 = _110;
+    if (_299)
+    {
+        int _378 = _292 * 48;
+        int _380 = _378 + 20;
+        _29 _382 = _32(_42._m6[16u])._m0[30u];
+        int _386 = _380 + int(_382._m0[1].x);
+        _29 _394 = _32(_42._m6[16u])._m0[30u];
+        uint _399 = uint(_386);
+        uint _409 = _35(_42._m0)._m0[108u].x;
+        uint _414 = _35(_42._m0)._m0[108u].y;
+        uint64_t _424 = _10(((uint64_t(_414) << 32u) | uint64_t(_409)) + (uint64_t(((uint(int(_394._m0[1].y) + (int((uint(_386) < uint(_380)) ? 4294967295u : 0u) & 1)) << 2u) | (_399 >> 30u)) & 1023u) * 16ul))._m0;
+        uint _429 = uintPointer(_424 + uint64_t(_399 & 1073741823u)).value;
+        int _433 = _378 + 60;
+        _29 _435 = _32(_42._m6[16u])._m0[30u];
+        int _439 = _433 + int(_435._m0[1].x);
+        _29 _447 = _32(_42._m6[16u])._m0[30u];
+        uint _452 = uint(_439);
+        uint _462 = _35(_42._m0)._m0[108u].x;
+        uint _467 = _35(_42._m0)._m0[108u].y;
+        uint64_t _477 = _10(((uint64_t(_467) << 32u) | uint64_t(_462)) + (uint64_t(((uint(int(_447._m0[1].y) + (int((uint(_439) < uint(_433)) ? 4294967295u : 0u) & 1)) << 2u) | (_452 >> 30u)) & 1023u) * 16ul))._m0;
+        uint _482 = uintPointer(_477 + uint64_t(_452 & 1073741823u)).value;
+        int _486 = _378 + 28;
+        _29 _490 = _32(_42._m6[16u])._m0[30u];
+        int _494 = _486 + int(_490._m0[1].x);
+        _29 _502 = _32(_42._m6[16u])._m0[30u];
+        uint _507 = uint(_494);
+        uint _517 = _35(_42._m0)._m0[108u].x;
+        uint _522 = _35(_42._m0)._m0[108u].y;
+        uint64_t _532 = _10(((uint64_t(_522) << 32u) | uint64_t(_517)) + (uint64_t(((uint(int(_502._m0[1].y) + (int((uint(_494) < uint(_486)) ? 4294967295u : 0u) & 1)) << 2u) | (_507 >> 30u)) & 1023u) * 16ul))._m0;
+        uint _537 = uintPointer(_532 + uint64_t(_507 & 1073741823u)).value;
+        int _541 = _378 + 48;
+        _29 _653 = _32(_42._m6[16u])._m0[30u];
+        int _657 = _541 + int(_653._m0[1].x);
+        _29 _665 = _32(_42._m6[16u])._m0[30u];
+        uint _670 = uint(_657);
+        uint _680 = _35(_42._m0)._m0[108u].x;
+        uint _685 = _35(_42._m0)._m0[108u].y;
+        uint64_t _695 = _10(((uint64_t(_685) << 32u) | uint64_t(_680)) + (uint64_t(((uint(int(_665._m0[1].y) + (int((uint(_657) < uint(_541)) ? 4294967295u : 0u) & 1)) << 2u) | (_670 >> 30u)) & 1023u) * 16ul))._m0;
+        uvec4 _700 = uvec4Pointer(_695 + uint64_t(_670 & 1073741823u)).value;
+        precise float _775 = fma(float(uint((int(_429 >> 24u) << 1) + 1)), -0.00390625, 1.0);
+        precise float _784 = _775 * _775;
+        precise float _789 = float(bitfieldExtract(_429, int(24u), int(8u))) * 3.883221149444580078125;
+        precise float _798 = (-0.0) + abs(uintBitsToFloat(_537));
+        precise float _810 = _789 * 0.15915493667125701904296875;
+        precise float _825 = _810 * 6.283185482025146484375;
+        precise float _834 = fma(_775, fma(_784, -0.69813168048858642578125, -0.872664630413055419921875), 1.57079637050628662109375) * 0.15915493667125701904296875;
+        precise float _837 = _834 * 6.283185482025146484375;
+        float _840 = sin(_837);
+        precise float _843 = _810 * 6.283185482025146484375;
+        int _850 = int(_429 >> 8u) & 255;
+        precise float _853 = _840 * cos(_825);
+        precise float _885 = _840 * sin(_843);
+        float _897 = inversesqrt(fma(_885, _885, fma(_853, _853, _784)));
+        precise float _922 = float(bitfieldExtract(_429, int(0u), int(8u))) + 0.100000001490116119384765625;
+        precise float _932 = float(floatBitsToInt(uintBitsToFloat(_482)) & 255) * 0.0039215688593685626983642578125;
+        precise float _936 = _853 * _897;
+        precise float _940 = _775 * _897;
+        precise float _944 = _885 * _897;
+        _117 = uintBitsToFloat(_700.x);
+        _118 = uintBitsToFloat(_700.y);
+        int _540 = _378 + 32;
+        _29 _596 = _32(_42._m6[16u])._m0[30u];
+        int _600 = _540 + int(_596._m0[1].x);
+        _29 _608 = _32(_42._m6[16u])._m0[30u];
+        uint _613 = uint(_600);
+        uint _623 = _35(_42._m0)._m0[108u].x;
+        uint _628 = _35(_42._m0)._m0[108u].y;
+        uint64_t _638 = _10(((uint64_t(_628) << 32u) | uint64_t(_623)) + (uint64_t(((uint(int(_608._m0[1].y) + (int((uint(_600) < uint(_540)) ? 4294967295u : 0u) & 1)) << 2u) | (_613 >> 30u)) & 1023u) * 16ul))._m0;
+        uvec4 _643 = uvec4Pointer(_638 + uint64_t(_613 & 1073741823u)).value;
+        _119 = uintBitsToFloat(_643.y);
+        _120 = uintBitsToFloat(_643.x);
+        _121 = uintBitsToFloat(_700.z);
+        _122 = uintBitsToFloat(_643.z);
+        int _594 = _378 + 44;
+        _29 _710 = _32(_42._m6[16u])._m0[30u];
+        int _714 = _594 + int(_710._m0[1].x);
+        _29 _722 = _32(_42._m6[16u])._m0[30u];
+        uint _727 = uint(_714);
+        uint _737 = _35(_42._m0)._m0[108u].x;
+        uint _742 = _35(_42._m0)._m0[108u].y;
+        uint64_t _752 = _10(((uint64_t(_742) << 32u) | uint64_t(_737)) + (uint64_t(((uint(int(_722._m0[1].y) + (int((uint(_714) < uint(_594)) ? 4294967295u : 0u) & 1)) << 2u) | (_727 >> 30u)) & 1023u) * 16ul))._m0;
+        uint _757 = uintPointer(_752 + uint64_t(_727 & 1073741823u)).value;
+        _123 = uintBitsToFloat(_757);
+        _124 = fma(float(int(_482 >> 8u) & 255), 0.0039215688593685626983642578125, 0.60000002384185791015625);
+        _125 = _798;
+        int _488 = _378 + 24;
+        _29 _543 = _32(_42._m6[16u])._m0[30u];
+        int _547 = _488 + int(_543._m0[1].x);
+        _29 _555 = _32(_42._m6[16u])._m0[30u];
+        uint _560 = uint(_547);
+        uint _570 = _35(_42._m0)._m0[108u].x;
+        uint _575 = _35(_42._m0)._m0[108u].y;
+        uint64_t _585 = _10(((uint64_t(_575) << 32u) | uint64_t(_570)) + (uint64_t(((uint(int(_555._m0[1].y) + (int((uint(_547) < uint(_488)) ? 4294967295u : 0u) & 1)) << 2u) | (_560 >> 30u)) & 1023u) * 16ul))._m0;
+        uint _590 = uintPointer(_585 + uint64_t(_560 & 1073741823u)).value;
+        _126 = int(_590 >> 8u);
+        _127 = floatBitsToInt(uintBitsToFloat(_590)) & 255;
+        _128 = ((int(bitfieldExtract(uint(_850), int(0u), int(8u))) | (int(bitfieldExtract(_429 >> 16u, int(0u), int(8u))) << 8)) | (int(bitfieldExtract(uint(_850), int(16u), int(8u))) << 16)) | (int(bitfieldExtract(uint(_850), int(24u), int(8u))) << 24);
+        _129 = (!((uintBitsToFloat(_537) >= 0.0) || isnan(uintBitsToFloat(_537)))) ? (-2147483643) : 5;
+        _130 = _936;
+        _131 = _944;
+        _132 = _940;
+        _133 = fma(float(int(_482 >> 16u) & 255), 0.00117647065781056880950927734375, 0.5);
+        _134 = _932;
+        _135 = floatBitsToInt(_922);
+    }
+    float _948 = _117;
+    float _949 = _118;
+    float _950 = _119;
+    float _951 = _120;
+    float _952 = _121;
+    float _953 = _122;
+    float _956 = _125;
+    int _958 = _127;
+    int _959 = _128;
+    int _960 = _129;
+    float _961 = _130;
+    float _962 = _131;
+    float _963 = _132;
+    float _964 = _133;
+    float _965 = _134;
+    int _966 = _135;
+    uvec4 _971 = subgroupBallot(4294967295u != 0u);
+    uvec4 _974 = subgroupBallot(4294967295u != 0u);
+    int _983 = _207 & 1;
+    precise float _989 = _948 * _948;
+    precise float _994 = _949 + (-0.36024188995361328125);
+    bool _998 = (uint(_983) != 0u) && _299;
+    int _999 = findMSB(bitfieldReverse(uint((uint(floatBitsToInt(uintBitsToFloat(gl_SubgroupInvocationID)) & 32) != 0u) ? int(_974.y) : int(_971.x))));
+    _29 _1010 = _32(_42._m6[19u])._m0[1u];
+    precise float _1015 = (-_950) + uintBitsToFloat(_1010._m0[0].y);
+    precise float _1020 = _949 + (-0.1162419021129608154296875);
+    _29 _1031 = _32(_42._m6[19u])._m0[1u];
+    precise float _1036 = (-_951) + uintBitsToFloat(_1031._m0[0].x);
+    precise float _1041 = _949 + (-0.604241907596588134765625);
+    bool _1045 = uint(_207) != uint((uint(_999) == 4294967295u) ? (-1) : (31 - _999));
+    precise float _1048 = _1015 * _1015;
+    uvec4 _1072 = subgroupBallot(_998);
+    uvec4 _1074 = subgroupBallot(_998);
+    int _1082 = (uint(floatBitsToInt(uintBitsToFloat(gl_SubgroupInvocationID)) & 32) != 0u) ? int(_1074.y) : int(_1072.x);
+    _29 _1087 = _32(_42._m6[19u])._m0[1u];
+    precise float _1092 = (-_953) + uintBitsToFloat(_1087._m0[0].z);
+    float _1105 = inversesqrt(fma(_952, _952, fma(_994, _994, _989)));
+    precise float _1110 = fma(_1092, _1092, fma(_1036, _1036, _1048));
+    _29 _1117 = _32(_42._m6[17u])._m0[2u];
+    precise float _1122 = (-_951) + uintBitsToFloat(_1117._m0[3].w);
+    _29 _1129 = _32(_42._m6[17u])._m0[3u];
+    precise float _1134 = (-_953) + uintBitsToFloat(_1129._m0[1].w);
+    int _136 = 0;
+    if (!_1045)
+    {
+        _136 = int(uint(bitCount(uint(_1082))));
+    }
+    float _1144 = inversesqrt(fma(_952, _952, fma(_1020, _1020, _989)));
+    precise float _1147 = 1.0 / _123;
+    _29 _1154 = _32(_42._m6[17u])._m0[3u];
+    precise float _1159 = (-_950) + uintBitsToFloat(_1154._m0[0].w);
+    int _137 = _136;
+    if (!_1045)
+    {
+        _137 = _136 << 2;
+    }
+    precise float _1169 = _1159 * _1159;
+    if (!_1045)
+    {
+        uint _1175 = min(0u, 0u);
+        _64[_1175] = uint(_137);
+    }
+    float _1178 = inversesqrt(fma(_952, _952, fma(_1041, _1041, _989)));
+    precise float _1191 = 1.0 / _1110;
+    if (!(!_299))
+    {
+        precise float _1199 = _1105 * _948;
+        precise float _1202 = 0.0 + _124;
+        precise float _1209 = _1105 * _952;
+        precise float _1213 = _1199 * _1199;
+        float _1224 = inversesqrt(fma(_1134, _1134, fma(_1122, _1122, _1169)));
+        _29 _1230 = _32(_42._m6[19u])._m0[6u];
+        _29 _1235 = _32(_42._m6[19u])._m0[6u];
+        int _1262 = (uint(floatBitsToInt(uintBitsToFloat(gl_SubgroupInvocationID)) & 32) != 0u) ? floatBitsToInt(uintBitsToFloat(gl_SubgroupLtMask.y)) : floatBitsToInt(uintBitsToFloat(gl_SubgroupLtMask.x));
+        precise float _1266 = _123 + (-0.20000000298023223876953125);
+        _29 _1271 = _32(_42._m6[19u])._m0[7u];
+        precise float _1276 = spvNClamp(fma(spvNClamp(_1202, 0.0, 1.0), -0.625, 1.0), 0.0, 1.0) * uintBitsToFloat(_1271._m0[3].y);
+        precise float _1280 = _1144 * _948;
+        precise float _1284 = _1144 * _952;
+        float _1287 = inversesqrt(fma(_1209, _1209, _1213));
+        precise float _1295 = _1280 * _1280;
+        _29 _1298 = _32(_42._m6[19u])._m0[1u];
+        precise float _1308 = fma(-_1191, uintBitsToFloat(_1230._m0[0].x), uintBitsToFloat(_1235._m0[0].y)) + 1.0;
+        precise float _1315 = _994 * _1105;
+        precise float _1324 = spvNMax(_1276, _1266) * _1147;
+        float _1333 = (!(uint(int(_1298._m0[2].x) & 262144) != 0u)) ? spvNClamp(_1308, 0.0, 1.0) : 0.0;
+        precise float _1336 = _1122 * _1224;
+        precise float _1340 = _1020 * _1144;
+        bool _1343 = uint(_983) != 0u;
+        precise float _1346 = _1134 * _1224;
+        precise float _1355 = _1199 * _1287;
+        float _1358 = inversesqrt(fma(_1284, _1284, _1295));
+        precise float _1362 = _1209 * _1287;
+        precise float _1366 = fma(_1333, -0.33399999141693115234375, 1.0) * _123;
+        precise float _1371 = _1041 * _1178;
+        precise float _1375 = _1178 * _948;
+        precise float _1380 = _1366 * 0.3333333432674407958984375;
+        precise float _1384 = _1178 * _952;
+        precise float _1388 = _1346 * _1355;
+        int _1392 = int(uint(bitCount(uint(_1082 & _1262))));
+        precise float _1395 = _1340 * _1380;
+        precise float _1399 = _1284 * _1380;
+        precise float _1402 = sqrt(_1110) * 0.5;
+        _29 _1406 = _32(_42._m6[19u])._m0[5u];
+        precise float _1411 = _1402 * uintBitsToFloat(_1406._m0[1].w);
+        precise float _1419 = fma(_1336, -_1362, _1388);
+        precise float _1424 = fma(_1209, _1380, _1399);
+        precise float _1428 = _1284 * _1358;
+        precise float _1432 = _1280 * _1358;
+        precise float _1436 = _1280 * _1380;
+        precise float _1441 = fma(_1315, _1380, _1395);
+        float _1446 = spvNMax(_1411, 0.0199999995529651641845703125);
+        precise float _1451 = fma(_1199, _1380, _1436);
+        precise float _1456 = fma(_1371, _1380, _1441);
+        bool _1459 = uint(_983) != 0u;
+        int _1461 = _1392 * 6;
+        precise float _1465 = fma(_1375, _1380, _1451);
+        precise float _1470 = fma(_1384, _1380, _1424);
+        float _138 = _1411;
+        if (!_1343)
+        {
+            precise float _1477 = _1456 + _950;
+            _138 = _1477;
+        }
+        float _139 = _1333;
+        if (!_1343)
+        {
+            precise float _1485 = _1465 + _951;
+            _139 = _1485;
+        }
+        float _140 = _1144;
+        if (!_1343)
+        {
+            precise float _1493 = _1470 + _953;
+            _140 = _1493;
+        }
+        float _141 = _138;
+        float _142 = _140;
+        float _143 = _139;
+        if (_1343)
+        {
+            bool _1502 = (_956 > 0.0) || isnan(_956);
+            precise float _1505 = _1470 + _953;
+            precise float _1509 = _1456 + _950;
+            precise float _1513 = _1465 + _951;
+            float _144 = _140;
+            if (!_1502)
+            {
+                _144 = _1505;
+            }
+            float _145 = _138;
+            if (!_1502)
+            {
+                _145 = _1509;
+            }
+            float _146 = _139;
+            if (!_1502)
+            {
+                _146 = _1513;
+            }
+            _141 = _145;
+            _142 = _144;
+            _143 = _146;
+            if (_1502)
+            {
+                uvec4 _1532 = subgroupBallot(4294967295u != 0u);
+                uvec4 _1535 = subgroupBallot(4294967295u != 0u);
+                uint _1541 = (uint(floatBitsToInt(uintBitsToFloat(gl_SubgroupInvocationID)) & 32) != 0u) ? _1535.y : _1532.x;
+                int _1542 = findMSB(_1541);
+                float _147 = _1340;
+                if (uint(_1542) == uint(_207))
+                {
+                    uint _1556 = atomicAdd(uintPointer(_42._m6[20u] + (uint64_t(0u) * 4ul)).value, uint(bitCount(_1541)));
+                    _147 = uintBitsToFloat(_1556);
+                }
+                float _1558 = _147;
+                int _1563 = int(uint(bitCount(uint(_1262 & int(_1541)))));
+                uint _1564 = floatBitsToUint(_1558);
+                uint _1567 = gl_SubgroupInvocationID & 31u;
+                uint _1568 = 31u >> 8u;
+                uint _1569 = _1568 & 31u;
+                uint _1570 = _1567 & _1569;
+                uint _1572 = ~_1569;
+                uint _1573 = 31u & 31u;
+                uint _1577 = ((uint(_1542) & 31u) & _1572) | _1570;
+                bool _1578 = _1577 <= ((_1573 & _1572) | _1570);
+                uint _1582 = subgroupShuffle(_1564, (gl_SubgroupInvocationID & 96u) | (_1578 ? _1577 : _1567));
+                int _1586 = floatBitsToInt(uintBitsToFloat(_1578 ? _1582 : _1564)) + _1563;
+                bool _1589 = uint(_1586) > 127u;
+                float _148 = _144;
+                if (_1589)
+                {
+                    _148 = _1505;
+                }
+                float _149 = _145;
+                if (_1589)
+                {
+                    _149 = _1509;
+                }
+                float _150 = intBitsToFloat(_1563);
+                if (_1589)
+                {
+                    _150 = _1513;
+                }
+                _141 = _149;
+                _142 = _148;
+                _143 = _150;
+                if (!_1589)
+                {
+                    precise float _1605 = _1375 * _1375;
+                    precise float _1610 = _949 + (-0.73199999332427978515625);
+                    int _1612 = _1586 * 48;
+                    float _1630 = inversesqrt(fma(_1384, _1384, _1605));
+                    uintPointer(_42._m6[20u] + (uint64_t(uint(_1612 + 48) >> 2u) * 4ul)).value = uint(_126);
+                    uintPointer(_42._m6[20u] + (uint64_t(uint(_1612 + 52) >> 2u) * 4ul)).value = uint(_958);
+                    float _1656 = inversesqrt(fma(_952, _952, fma(_1610, _1610, _989)));
+                    uintPointer(_42._m6[20u] + (uint64_t(uint(_1612 + 56) >> 2u) * 4ul)).value = uint(_959);
+                    uintPointer(_42._m6[20u] + (uint64_t(uint(_1612 + 92) >> 2u) * 4ul)).value = 4294967295u;
+                    precise float _1674 = _1384 * _1630;
+                    precise float _1678 = _1375 * _1630;
+                    uintPointer(_42._m6[20u] + (uint64_t(uint(_1612 + 60) >> 2u) * 4ul)).value = uint(_960);
+                    precise float _1689 = _1656 * _952;
+                    precise float _1693 = _1656 * _948;
+                    precise float _1700 = _1674 * (-_1689);
+                    precise float _1704 = _1610 * _1656;
+                    int _1707 = _1612 + 64;
+                    precise float _1718 = _1704 * _956;
+                    int _1722 = _1612 + 80;
+                    precise float _1725 = fma(_1678, _1693, -_1700) * _956;
+                    precise float _1730 = _1446 * 2.0;
+                    precise float _1734 = _1730 * _1366;
+                    precise float _1751 = _1674 * (-_1718);
+                    uintPointer(_42._m6[20u] + (uint64_t(uint(_1612 + 76) >> 2u) * 4ul)).value = floatBitsToUint(_1734);
+                    uint _1761 = uint(_1707) >> 2u;
+                    uintPointer(_42._m6[20u] + (uint64_t(_1761) * 4ul)).value = floatBitsToUint(_1513);
+                    uintPointer(_42._m6[20u] + (uint64_t(uint(int(_1761) + 1)) * 4ul)).value = floatBitsToUint(_1509);
+                    uintPointer(_42._m6[20u] + (uint64_t(uint(_1707 + 8) >> 2u) * 4ul)).value = floatBitsToUint(_1505);
+                    uint _1784 = uint(_1722) >> 2u;
+                    uintPointer(_42._m6[20u] + (uint64_t(_1784) * 4ul)).value = floatBitsToUint(fma(-_1678, _1718, -0.0));
+                    uintPointer(_42._m6[20u] + (uint64_t(uint(int(_1784) + 1)) * 4ul)).value = floatBitsToUint(_1725);
+                    uintPointer(_42._m6[20u] + (uint64_t(uint(_1722 + 8) >> 2u) * 4ul)).value = floatBitsToUint(_1751);
+                    _141 = _1509;
+                    _142 = _1505;
+                    _143 = _1513;
+                }
+            }
+        }
+        _29 _1811 = _32(_42._m6[16u])._m0[30u];
+        _29 _1820 = _32(_42._m6[16u])._m0[30u];
+        _29 _1826 = _32(_42._m6[16u])._m0[30u];
+        int _1830 = int(_1826._m0[0].x) + 8;
+        _29 _1832 = _32(_42._m6[16u])._m0[30u];
+        uint _1841 = uint(_1830);
+        uint _1851 = _35(_42._m0)._m0[108u].x;
+        uint _1856 = _35(_42._m0)._m0[108u].y;
+        uint64_t _1866 = _10(((uint64_t(_1856) << 32u) | uint64_t(_1851)) + (uint64_t(((uint((int(_1820._m0[0].y) + (int((_1811._m0[0].x < 0u) ? 4294967295u : 0u) & 1)) + (int((uint(_1830) < _1832._m0[0].x) ? 4294967295u : 0u) & 1)) << 2u) | (_1841 >> 30u)) & 1023u) * 16ul))._m0;
+        uvec2 _1871 = uvec2Pointer(_1866 + uint64_t(_1841 & 1073741823u)).value;
+        float _1874 = uintBitsToFloat(_1871.x);
+        float _1875 = uintBitsToFloat(_1871.y);
+        _29 _1877 = _32(_42._m6[16u])._m0[30u];
+        _29 _1885 = _32(_42._m6[16u])._m0[30u];
+        _29 _1891 = _32(_42._m6[16u])._m0[30u];
+        uint _1903 = _35(_42._m0)._m0[108u].x;
+        uint _1908 = _35(_42._m0)._m0[108u].y;
+        uint64_t _1918 = _10(((uint64_t(_1908) << 32u) | uint64_t(_1903)) + (uint64_t(((uint(int(_1885._m0[0].y) + (int((_1877._m0[0].x < 0u) ? 4294967295u : 0u) & 1)) << 2u) | (_1891._m0[0].x >> 30u)) & 1023u) * 16ul))._m0;
+        uvec2 _1923 = uvec2Pointer(_1918 + uint64_t(_1891._m0[0].x & 1073741823u)).value;
+        float _1926 = uintBitsToFloat(_1923.x);
+        float _1927 = uintBitsToFloat(_1923.y);
+        _29 _1994 = _32(_42._m6[16u])._m0[30u];
+        _29 _2002 = _32(_42._m6[16u])._m0[30u];
+        _29 _2008 = _32(_42._m6[16u])._m0[30u];
+        int _2012 = int(_2008._m0[0].x) + 32;
+        _29 _2014 = _32(_42._m6[16u])._m0[30u];
+        uint _2023 = uint(_2012);
+        uint _2033 = _35(_42._m0)._m0[108u].x;
+        uint _2038 = _35(_42._m0)._m0[108u].y;
+        uint64_t _2048 = _10(((uint64_t(_2038) << 32u) | uint64_t(_2033)) + (uint64_t(((uint((int(_2002._m0[0].y) + (int((_1994._m0[0].x < 0u) ? 4294967295u : 0u) & 1)) + (int((uint(_2012) < _2014._m0[0].x) ? 4294967295u : 0u) & 1)) << 2u) | (_2023 >> 30u)) & 1023u) * 16ul))._m0;
+        uvec2 _2053 = uvec2Pointer(_2048 + uint64_t(_2023 & 1073741823u)).value;
+        float _2056 = uintBitsToFloat(_2053.x);
+        float _2057 = uintBitsToFloat(_2053.y);
+        int _2059 = floatBitsToInt(_1874) + 16;
+        uint _2067 = uint(_2059);
+        uint _2077 = _35(_42._m0)._m0[108u].x;
+        uint _2082 = _35(_42._m0)._m0[108u].y;
+        uint64_t _2092 = _10(((uint64_t(_2082) << 32u) | uint64_t(_2077)) + (uint64_t(((uint(floatBitsToInt(_1875) + (int((uint(_2059) < _1871.x) ? 4294967295u : 0u) & 1)) << 2u) | (_2067 >> 30u)) & 1023u) * 16ul))._m0;
+        uvec4 _2097 = uvec4Pointer(_2092 + uint64_t(_2067 & 1073741823u)).value;
+        int _2107 = floatBitsToInt(_1874) + 32;
+        uint _2115 = uint(_2107);
+        uint _2125 = _35(_42._m0)._m0[108u].x;
+        uint _2130 = _35(_42._m0)._m0[108u].y;
+        uint64_t _2140 = _10(((uint64_t(_2130) << 32u) | uint64_t(_2125)) + (uint64_t(((uint(floatBitsToInt(_1875) + (int((uint(_2107) < _1871.x) ? 4294967295u : 0u) & 1)) << 2u) | (_2115 >> 30u)) & 1023u) * 16ul))._m0;
+        uvec4 _2145 = uvec4Pointer(_2140 + uint64_t(_2115 & 1073741823u)).value;
+        float _2150 = uintBitsToFloat(_2145.x);
+        float _2151 = uintBitsToFloat(_2145.y);
+        uint _2162 = _35(_42._m0)._m0[108u].x;
+        uint _2167 = _35(_42._m0)._m0[108u].y;
+        uint64_t _2177 = _10(((uint64_t(_2167) << 32u) | uint64_t(_2162)) + (uint64_t(((_1923.y << 2u) | (_1923.x >> 30u)) & 1023u) * 16ul))._m0;
+        uint _2182 = uintPointer(_2177 + uint64_t(_1923.x & 1073741823u)).value;
+        precise float _2185 = 1.0 / uintBitsToFloat(_2097.w);
+        precise float _2192 = (-uintBitsToFloat(_2097.y)) + _141;
+        precise float _2199 = (-uintBitsToFloat(_2097.z)) + _142;
+        precise float _2206 = (-uintBitsToFloat(_2097.x)) + _143;
+        precise float _2254 = _2192 * _2185;
+        precise float _2258 = _2199 * _2185;
+        precise float _2262 = _2206 * _2185;
+        float _2306 = trunc(_2254);
+        float _2327 = trunc(_2258);
+        float _2342 = trunc(_2262);
+        int _2366 = min((floatBitsToInt(_2151) + (-1)), max(0, (isnan(_2306) ? 0 : ((_2306 >= 2147483648.0) ? 2147483647 : ((_2306 < (-2147483648.0)) ? int(0x80000000) : int(_2306))))));
+        int _2370 = min((floatBitsToInt(uintBitsToFloat(_2145.z)) + (-1)), max(0, (isnan(_2327) ? 0 : ((_2327 >= 2147483648.0) ? 2147483647 : ((_2327 < (-2147483648.0)) ? int(0x80000000) : int(_2327))))));
+        int _2382 = min((floatBitsToInt(_2150) + (-1)), max(0, (isnan(_2342) ? 0 : ((_2342 >= 2147483648.0) ? 2147483647 : ((_2342 < (-2147483648.0)) ? int(0x80000000) : int(_2342))))));
+        _29 _2385 = _32(_42._m6[16u])._m0[30u];
+        _29 _2393 = _32(_42._m6[16u])._m0[30u];
+        _29 _2399 = _32(_42._m6[16u])._m0[30u];
+        int _2403 = int(_2399._m0[0].x) + 24;
+        _29 _2405 = _32(_42._m6[16u])._m0[30u];
+        uint _2414 = uint(_2403);
+        uint _2424 = _35(_42._m0)._m0[108u].x;
+        uint _2429 = _35(_42._m0)._m0[108u].y;
+        uint64_t _2439 = _10(((uint64_t(_2429) << 32u) | uint64_t(_2424)) + (uint64_t(((uint((int(_2393._m0[0].y) + (int((_2385._m0[0].x < 0u) ? 4294967295u : 0u) & 1)) + (int((uint(_2403) < _2405._m0[0].x) ? 4294967295u : 0u) & 1)) << 2u) | (_2414 >> 30u)) & 1023u) * 16ul))._m0;
+        uvec2 _2444 = uvec2Pointer(_2439 + uint64_t(_2414 & 1073741823u)).value;
+        float _2447 = uintBitsToFloat(_2444.x);
+        float _2448 = uintBitsToFloat(_2444.y);
+        int _2453 = ((floatBitsToInt(_2150) * ((_2370 * floatBitsToInt(_2151)) + _2366)) + _2382) * int(_2182 >> 4u);
+        _2456 _2457;
+        umulExtended(uint(_2453), 16u, _2457._m1, _2457._m0);
+        int _2454 = _2453 * 16;
+        _29 _1929 = _32(_42._m6[16u])._m0[30u];
+        _29 _1937 = _32(_42._m6[16u])._m0[30u];
+        _29 _1943 = _32(_42._m6[16u])._m0[30u];
+        int _1947 = int(_1943._m0[0].x) + 16;
+        _29 _1949 = _32(_42._m6[16u])._m0[30u];
+        uint _1958 = uint(_1947);
+        uint _1968 = _35(_42._m0)._m0[108u].x;
+        uint _1973 = _35(_42._m0)._m0[108u].y;
+        uint64_t _1983 = _10(((uint64_t(_1973) << 32u) | uint64_t(_1968)) + (uint64_t(((uint((int(_1937._m0[0].y) + (int((_1929._m0[0].x < 0u) ? 4294967295u : 0u) & 1)) + (int((uint(_1947) < _1949._m0[0].x) ? 4294967295u : 0u) & 1)) << 2u) | (_1958 >> 30u)) & 1023u) * 16ul))._m0;
+        uvec2 _1988 = uvec2Pointer(_1983 + uint64_t(_1958 & 1073741823u)).value;
+        int _2460 = _2454 + floatBitsToInt(uintBitsToFloat(_1988.x));
+        uint _2469 = uint(_2460);
+        uint _2479 = _35(_42._m0)._m0[108u].x;
+        uint _2484 = _35(_42._m0)._m0[108u].y;
+        uint64_t _2494 = _10(((uint64_t(_2484) << 32u) | uint64_t(_2479)) + (uint64_t(((uint((int(_2457._m1) + floatBitsToInt(uintBitsToFloat(_1988.y))) + int(uint(_2460) < uint(_2454))) << 2u) | (_2469 >> 30u)) & 1023u) * 16ul))._m0;
+        uvec4 _2499 = uvec4Pointer(_2494 + uint64_t(_2469 & 1073741823u)).value;
+        float _2505 = uintBitsToFloat(_2499.y);
+        float _2506 = uintBitsToFloat(_2499.z);
+        precise float _2522 = _2254 + (-float(uint(_2366)));
+        precise float _2532 = _2258 + (-float(uint(_2370)));
+        precise float _2542 = _2262 + (-float(uint(_2382)));
+        float _2548 = float(_2499.y);
+        precise float _2552 = spvNClamp(_2522, 0.0, 1.0) * _2548;
+        precise float _2556 = spvNClamp(_2532, 0.0, 1.0) * _2548;
+        precise float _2560 = spvNClamp(_2542, 0.0, 1.0) * _2548;
+        float _2563 = trunc(_2552);
+        float _2581 = trunc(_2556);
+        float _2597 = trunc(_2560);
+        int _2613 = floatBitsToInt(_2505) + (-1);
+        uint _2617 = min(uint(_2613), max(0u, (isnan(_2563) ? 0u : uint((_2563 >= 4294967296.0) ? (-1) : ((_2563 < 0.0) ? 0 : int(uint(_2563)))))));
+        uint _2619 = min(uint(_2613), max(0u, (isnan(_2581) ? 0u : uint((_2581 >= 4294967296.0) ? (-1) : ((_2581 < 0.0) ? 0 : int(uint(_2581)))))));
+        uint _2622 = min(uint(_2613), max(0u, (isnan(_2597) ? 0u : uint((_2597 >= 4294967296.0) ? (-1) : ((_2597 < 0.0) ? 0 : int(uint(_2597)))))));
+        int _2212 = floatBitsToInt(_1926) + 4;
+        uint _2220 = uint(_2212);
+        uint _2230 = _35(_42._m0)._m0[108u].x;
+        uint _2235 = _35(_42._m0)._m0[108u].y;
+        uint64_t _2245 = _10(((uint64_t(_2235) << 32u) | uint64_t(_2230)) + (uint64_t(((uint(floatBitsToInt(_1927) + (int((uint(_2212) < _1923.x) ? 4294967295u : 0u) & 1)) << 2u) | (_2220 >> 30u)) & 1023u) * 16ul))._m0;
+        uint _2250 = uintPointer(_2245 + uint64_t(_2220 & 1073741823u)).value;
+        int _2635 = (floatBitsToInt(uintBitsToFloat(_2499.x)) + ((floatBitsToInt(_2505) * ((floatBitsToInt(_2505) * int(_2619)) + int(_2617))) + int(_2622))) * int(_2250 >> 4u);
+        _2456 _2638;
+        umulExtended(uint(_2635), 16u, _2638._m1, _2638._m0);
+        int _2689 = _2635 + 1;
+        _2456 _2692;
+        umulExtended(uint(_2689), 16u, _2692._m1, _2692._m0);
+        int _2265 = floatBitsToInt(_1926) + 8;
+        uint _2273 = uint(_2265);
+        uint _2283 = _35(_42._m0)._m0[108u].x;
+        uint _2288 = _35(_42._m0)._m0[108u].y;
+        uint64_t _2298 = _10(((uint64_t(_2288) << 32u) | uint64_t(_2283)) + (uint64_t(((uint(floatBitsToInt(_1927) + (int((uint(_2265) < _1923.x) ? 4294967295u : 0u) & 1)) << 2u) | (_2273 >> 30u)) & 1023u) * 16ul))._m0;
+        uint _2303 = uintPointer(_2298 + uint64_t(_2273 & 1073741823u)).value;
+        uint _2704 = _2303 >> 4u;
+        int _2636 = _2635 * 16;
+        int _2641 = _2636 + floatBitsToInt(_2447);
+        uint _2650 = uint(_2641);
+        uint _2660 = _35(_42._m0)._m0[108u].x;
+        uint _2665 = _35(_42._m0)._m0[108u].y;
+        uint64_t _2675 = _10(((uint64_t(_2665) << 32u) | uint64_t(_2660)) + (uint64_t(((uint((int(_2638._m1) + floatBitsToInt(_2448)) + int(uint(_2641) < uint(_2636))) << 2u) | (_2650 >> 30u)) & 1023u) * 16ul))._m0;
+        uvec4 _2680 = uvec4Pointer(_2675 + uint64_t(_2650 & 1073741823u)).value;
+        int _2840 = (floatBitsToInt(_2506) + (int(bitfieldExtract(_2680.x, int(0u), int(8u))) | (int(bitfieldExtract(_2680.x, int(8u), int(8u))) << 8))) * int(_2704);
+        int _2848 = (floatBitsToInt(_2506) + (int(bitfieldExtract(_2680.x, int(16u), int(8u))) | (int(bitfieldExtract(_2680.x, int(24u), int(8u))) << 8))) * int(_2704);
+        _2456 _2857;
+        umulExtended(uint(_2840), 16u, _2857._m1, _2857._m0);
+        _2456 _2875;
+        umulExtended(uint(_2848), 16u, _2875._m1, _2875._m0);
+        int _2936 = (floatBitsToInt(_2506) + (int(bitfieldExtract(_2680.y, int(16u), int(8u))) | (int(bitfieldExtract(_2680.y, int(24u), int(8u))) << 8))) * int(_2704);
+        int _2938 = (floatBitsToInt(_2506) + (int(bitfieldExtract(_2680.y, int(0u), int(8u))) | (int(bitfieldExtract(_2680.y, int(8u), int(8u))) << 8))) * int(_2704);
+        int _2980 = (floatBitsToInt(_2506) + (int(bitfieldExtract(_2680.z, int(0u), int(8u))) | (int(bitfieldExtract(_2680.z, int(8u), int(8u))) << 8))) * int(_2704);
+        _2456 _2985;
+        umulExtended(uint(_2936), 16u, _2985._m1, _2985._m0);
+        _2456 _3005;
+        umulExtended(uint(_2938), 16u, _3005._m1, _3005._m0);
+        _2456 _3061;
+        umulExtended(uint(_2980), 16u, _3061._m1, _3061._m0);
+        int _3120 = (floatBitsToInt(_2506) + (int(bitfieldExtract(_2680.z, int(16u), int(8u))) | (int(bitfieldExtract(_2680.z, int(24u), int(8u))) << 8))) * int(_2704);
+        int _3164 = (floatBitsToInt(_2506) + (int(bitfieldExtract(_2680.w, int(0u), int(8u))) | (int(bitfieldExtract(_2680.w, int(8u), int(8u))) << 8))) * int(_2704);
+        _2456 _3167;
+        umulExtended(uint(_3120), 16u, _3167._m1, _3167._m0);
+        _2456 _3181;
+        umulExtended(uint(_3164), 16u, _3181._m1, _3181._m0);
+        int _3234 = (floatBitsToInt(_2506) + (int(bitfieldExtract(_2680.w, int(16u), int(8u))) | (int(bitfieldExtract(_2680.w, int(24u), int(8u))) << 8))) * int(_2704);
+        _2456 _3277;
+        umulExtended(uint(_3234), 16u, _3277._m1, _3277._m0);
+        int _3329 = _2840 + 1;
+        int _3330 = _2840 + 2;
+        _2456 _3333;
+        umulExtended(uint(_3329), 16u, _3333._m1, _3333._m0);
+        int _3346 = _2840 + 3;
+        _2456 _3349;
+        umulExtended(uint(_3330), 16u, _3349._m1, _3349._m0);
+        int _3400 = _2840 + 5;
+        _2456 _3403;
+        umulExtended(uint(_3346), 16u, _3403._m1, _3403._m0);
+        int _3415 = _2840 + 4;
+        int _3455 = _2848 + 2;
+        _2456 _3458;
+        umulExtended(uint(_3400), 16u, _3458._m1, _3458._m0);
+        int _3471 = _2840 + 7;
+        int _3511 = _2840 + 6;
+        _2456 _3514;
+        umulExtended(uint(_3415), 16u, _3514._m1, _3514._m0);
+        int _3526 = _2848 + 4;
+        _2456 _3568;
+        umulExtended(uint(_3455), 16u, _3568._m1, _3568._m0);
+        int _3580 = _2848 + 1;
+        int _3620 = _2848 + 6;
+        _2456 _3623;
+        umulExtended(uint(_3471), 16u, _3623._m1, _3623._m0);
+        _2456 _3676;
+        umulExtended(uint(_3511), 16u, _3676._m1, _3676._m0);
+        _2456 _3729;
+        umulExtended(uint(_3526), 16u, _3729._m1, _3729._m0);
+        _2456 _3782;
+        umulExtended(uint(_3580), 16u, _3782._m1, _3782._m0);
+        _2456 _3835;
+        umulExtended(uint(_3620), 16u, _3835._m1, _3835._m0);
+        int _3847 = _2848 + 7;
+        _2456 _3928;
+        umulExtended(uint(_3847), 16u, _3928._m1, _3928._m0);
+        int _3940 = _2848 + 3;
+        int _3980 = _2848 + 5;
+        _2456 _3983;
+        umulExtended(uint(_3940), 16u, _3983._m1, _3983._m0);
+        int _3995 = _2938 + 1;
+        _29 _4000 = _32(_42._m6[19u])._m0[1u];
+        precise float _4005 = (-_950) + uintBitsToFloat(_4000._m0[0].y);
+        _2456 _4009;
+        umulExtended(uint(_3980), 16u, _4009._m1, _4009._m0);
+        _2456 _4062;
+        umulExtended(uint(_3995), 16u, _4062._m1, _4062._m0);
+        precise float _4076 = _4005 * _4005;
+        precise float _4164 = ((!_1343) ? _1451 : _1436) + _951;
+        precise float _4170 = (_1459 ? _1465 : 0.0) + _951;
+        _29 _4176 = _32(_42._m6[19u])._m0[1u];
+        precise float _4181 = (-_951) + uintBitsToFloat(_4176._m0[0].x);
+        precise float _4185 = (_1459 ? _1456 : 0.0) + _950;
+        precise float _4189 = ((!_1343) ? _1441 : _1395) + _950;
+        precise float _4193 = (_1459 ? _1470 : 0.0) + _953;
+        precise float _4197 = ((!_1343) ? _1424 : _1399) + _953;
+        _29 _4203 = _32(_42._m6[19u])._m0[1u];
+        precise float _4208 = (-_953) + uintBitsToFloat(_4203._m0[0].z);
+        _29 _4214 = _32(_42._m6[18u])._m0[8u];
+        precise float _4220 = uintBitsToFloat(_4214._m0[2].y) * 0.2820948064327239990234375;
+        _29 _4224 = _32(_42._m6[18u])._m0[8u];
+        _29 _4228 = _32(_42._m6[18u])._m0[1u];
+        precise float _4233 = uintBitsToFloat(_4224._m0[2].x) * uintBitsToFloat(_4228._m0[1].x);
+        _29 _4236 = _32(_42._m6[18u])._m0[8u];
+        _29 _4241 = _32(_42._m6[18u])._m0[1u];
+        precise float _4246 = uintBitsToFloat(_4236._m0[2].x) * uintBitsToFloat(_4241._m0[1].y);
+        _29 _4249 = _32(_42._m6[18u])._m0[8u];
+        _29 _4254 = _32(_42._m6[18u])._m0[1u];
+        precise float _4259 = uintBitsToFloat(_4249._m0[2].x) * uintBitsToFloat(_4254._m0[1].z);
+        precise float _4270 = _2552 + (-float(_2617));
+        precise float _4280 = _2560 + (-float(_2622));
+        precise float _4290 = _2556 + (-float(_2619));
+        int _2690 = _2689 * 16;
+        int _2695 = _2690 + floatBitsToInt(_2447);
+        uint _2777 = uint(_2695);
+        uint _2787 = _35(_42._m0)._m0[108u].x;
+        uint _2792 = _35(_42._m0)._m0[108u].y;
+        uint64_t _2802 = _10(((uint64_t(_2792) << 32u) | uint64_t(_2787)) + (uint64_t(((uint((int(_2692._m1) + floatBitsToInt(_2448)) + int(uint(_2695) < uint(_2690))) << 2u) | (_2777 >> 30u)) & 1023u) * 16ul))._m0;
+        uvec4 _2807 = uvec4Pointer(_2802 + uint64_t(_2777 & 1073741823u)).value;
+        precise float _4298 = fma(spvNClamp(_4270, 0.0, 1.0), uintBitsToFloat(_2807.w), uintBitsToFloat(_2807.y));
+        precise float _4303 = fma(spvNClamp(_4280, 0.0, 1.0), uintBitsToFloat(_2807.w), uintBitsToFloat(_2807.x));
+        precise float _4308 = fma(spvNClamp(_4290, 0.0, 1.0), uintBitsToFloat(_2807.w), uintBitsToFloat(_2807.z));
+        precise float _4314 = (-_4298) + 1.0;
+        _29 _2708 = _32(_42._m6[16u])._m0[29u];
+        _29 _2717 = _32(_42._m6[16u])._m0[29u];
+        _29 _2723 = _32(_42._m6[16u])._m0[29u];
+        int _2727 = int(_2723._m0[3].x) + 48;
+        _29 _2729 = _32(_42._m6[16u])._m0[29u];
+        uint _2738 = uint(_2727);
+        uint _2748 = _35(_42._m0)._m0[108u].x;
+        uint _2753 = _35(_42._m0)._m0[108u].y;
+        uint64_t _2763 = _10(((uint64_t(_2753) << 32u) | uint64_t(_2748)) + (uint64_t(((uint((int(_2717._m0[3].y) + (int((_2708._m0[3].x < 0u) ? 4294967295u : 0u) & 1)) + (int((uint(_2727) < _2729._m0[3].x) ? 4294967295u : 0u) & 1)) << 2u) | (_2738 >> 30u)) & 1023u) * 16ul))._m0;
+        uvec4 _2768 = uvec4Pointer(_2763 + uint64_t(_2738 & 1073741823u)).value;
+        precise float _4319 = fma(uintBitsToFloat(_2768.x), _4220, _4233);
+        precise float _4324 = fma(uintBitsToFloat(_2768.y), _4220, _4246);
+        precise float _4329 = fma(uintBitsToFloat(_2768.z), _4220, _4259);
+        precise float _4340 = (-_4303) + 1.0;
+        precise float _4344 = _4303 * _4298;
+        precise float _4350 = (-_4308) + 1.0;
+        precise float _4354 = _4303 * _4314;
+        precise float _4363 = _4340 * _4314;
+        precise float _4367 = _4350 * _4344;
+        precise float _4371 = _4308 * _4344;
+        precise float _4375 = _4298 * _4340;
+        precise float _4379 = _4350 * _4354;
+        precise float _4383 = _4308 * _4354;
+        precise float _4387 = _4350 * _4363;
+        precise float _4391 = _4350 * _4375;
+        precise float _4395 = _4308 * _4375;
+        precise float _4399 = _4308 * _4363;
+        int _4401 = _2980 + 2;
+        int _4402 = _2936 + 7;
+        int _4403 = _2980 + 3;
+        int _4404 = _2980 + 4;
+        int _4405 = _3120 + 2;
+        _2456 _4408;
+        umulExtended(uint(_4401), 16u, _4408._m1, _4408._m0);
+        int _4420 = _2980 + 5;
+        int _4421 = _3120 + 1;
+        _2456 _4424;
+        umulExtended(uint(_4403), 16u, _4424._m1, _4424._m0);
+        int _4436 = _3120 + 3;
+        int _4437 = _3120 + 4;
+        _2456 _4440;
+        umulExtended(uint(_4404), 16u, _4440._m1, _4440._m0);
+        int _4452 = _3164 + 2;
+        int _4453 = _2936 + 5;
+        int _4454 = _2936 + 6;
+        _2456 _4457;
+        umulExtended(uint(_4420), 16u, _4457._m1, _4457._m0);
+        int _4469 = _3164 + 1;
+        int _4509 = _3164 + 3;
+        _2456 _4512;
+        umulExtended(uint(_4421), 16u, _4512._m1, _4512._m0);
+        int _4524 = _3164 + 4;
+        int _4525 = _3234 + 2;
+        _2456 _4528;
+        umulExtended(uint(_4437), 16u, _4528._m1, _4528._m0);
+        int _4540 = _3234 + 1;
+        _2456 _4548;
+        umulExtended(uint(_4469), 16u, _4548._m1, _4548._m0);
+        int _4640 = _2938 + 2;
+        _2456 _4646;
+        umulExtended(uint(_4640), 16u, _4646._m1, _4646._m0);
+        int _2855 = _2840 * 16;
+        int _2860 = _2855 + floatBitsToInt(_2056);
+        int _2889 = _2860 + 12;
+        uint _2897 = uint(_2889);
+        uint _2907 = _35(_42._m0)._m0[108u].x;
+        uint _2912 = _35(_42._m0)._m0[108u].y;
+        uint64_t _2922 = _10(((uint64_t(_2912) << 32u) | uint64_t(_2907)) + (uint64_t(((uint(((int(_2857._m1) + floatBitsToInt(_2057)) + int(uint(_2860) < uint(_2855))) + (int((uint(_2889) < uint(_2860)) ? 4294967295u : 0u) & 1)) << 2u) | (_2897 >> 30u)) & 1023u) * 16ul))._m0;
+        uint _2927 = uintPointer(_2922 + uint64_t(_2897 & 1073741823u)).value;
+        precise float _4664 = _4387 * ((bitfieldExtract(_2927, int(0u), int(1u)) != 0u) ? 1.0 : 9.9999997473787516355514526367188e-06);
+        int _3003 = _2938 * 16;
+        int _3008 = _3003 + floatBitsToInt(_2056);
+        int _3079 = _3008 + 12;
+        uint _3087 = uint(_3079);
+        uint _3097 = _35(_42._m0)._m0[108u].x;
+        uint _3102 = _35(_42._m0)._m0[108u].y;
+        uint64_t _3112 = _10(((uint64_t(_3102) << 32u) | uint64_t(_3097)) + (uint64_t(((uint(((int(_3005._m1) + floatBitsToInt(_2057)) + int(uint(_3008) < uint(_3003))) + (int((uint(_3079) < uint(_3008)) ? 4294967295u : 0u) & 1)) << 2u) | (_3087 >> 30u)) & 1023u) * 16ul))._m0;
+        uint _3117 = uintPointer(_3112 + uint64_t(_3087 & 1073741823u)).value;
+        precise float _4709 = _4391 * ((bitfieldExtract(_3117, int(0u), int(1u)) != 0u) ? 1.0 : 9.9999997473787516355514526367188e-06);
+        int _4711 = _2938 + 3;
+        int _2983 = _2936 * 16;
+        int _2988 = _2983 + floatBitsToInt(_2056);
+        int _3019 = _2988 + 12;
+        uint _3027 = uint(_3019);
+        uint _3037 = _35(_42._m0)._m0[108u].x;
+        uint _3042 = _35(_42._m0)._m0[108u].y;
+        uint64_t _3052 = _10(((uint64_t(_3042) << 32u) | uint64_t(_3037)) + (uint64_t(((uint(((int(_2985._m1) + floatBitsToInt(_2057)) + int(uint(_2988) < uint(_2983))) + (int((uint(_3019) < uint(_2988)) ? 4294967295u : 0u) & 1)) << 2u) | (_3027 >> 30u)) & 1023u) * 16ul))._m0;
+        uint _3057 = uintPointer(_3052 + uint64_t(_3027 & 1073741823u)).value;
+        precise float _4714 = _4367 * ((bitfieldExtract(_3057, int(0u), int(1u)) != 0u) ? 1.0 : 9.9999997473787516355514526367188e-06);
+        int _2873 = _2848 * 16;
+        int _2878 = _2873 + floatBitsToInt(_2056);
+        int _2939 = _2878 + 12;
+        uint _2947 = uint(_2939);
+        uint _2957 = _35(_42._m0)._m0[108u].x;
+        uint _2962 = _35(_42._m0)._m0[108u].y;
+        uint64_t _2972 = _10(((uint64_t(_2962) << 32u) | uint64_t(_2957)) + (uint64_t(((uint(((int(_2875._m1) + floatBitsToInt(_2057)) + int(uint(_2878) < uint(_2873))) + (int((uint(_2939) < uint(_2878)) ? 4294967295u : 0u) & 1)) << 2u) | (_2947 >> 30u)) & 1023u) * 16ul))._m0;
+        uint _2977 = uintPointer(_2972 + uint64_t(_2947 & 1073741823u)).value;
+        precise float _4718 = _4379 * ((bitfieldExtract(_2977, int(0u), int(1u)) != 0u) ? 1.0 : 9.9999997473787516355514526367188e-06);
+        int _4720 = _2938 + 4;
+        precise float _4723 = _4664 * ((!(bitfieldExtract(_2927 >> 1u, int(0u), int(1u)) != 0u)) ? 1.0 : 9.9999997473787516355514526367188e-06);
+        _2456 _4727;
+        umulExtended(uint(_4711), 16u, _4727._m1, _4727._m0);
+        int _3179 = _3164 * 16;
+        int _3184 = _3179 + floatBitsToInt(_2056);
+        int _3235 = _3184 + 12;
+        uint _3243 = uint(_3235);
+        uint _3253 = _35(_42._m0)._m0[108u].x;
+        uint _3258 = _35(_42._m0)._m0[108u].y;
+        uint64_t _3268 = _10(((uint64_t(_3258) << 32u) | uint64_t(_3253)) + (uint64_t(((uint(((int(_3181._m1) + floatBitsToInt(_2057)) + int(uint(_3184) < uint(_3179))) + (int((uint(_3235) < uint(_3184)) ? 4294967295u : 0u) & 1)) << 2u) | (_3243 >> 30u)) & 1023u) * 16ul))._m0;
+        uint _3273 = uintPointer(_3268 + uint64_t(_3243 & 1073741823u)).value;
+        precise float _4747 = _4395 * ((bitfieldExtract(_3273, int(0u), int(1u)) != 0u) ? 1.0 : 9.9999997473787516355514526367188e-06);
+        int _3275 = _3234 * 16;
+        int _3280 = _3275 + floatBitsToInt(_2056);
+        int _3289 = _3280 + 12;
+        uint _3297 = uint(_3289);
+        uint _3307 = _35(_42._m0)._m0[108u].x;
+        uint _3312 = _35(_42._m0)._m0[108u].y;
+        uint64_t _3322 = _10(((uint64_t(_3312) << 32u) | uint64_t(_3307)) + (uint64_t(((uint(((int(_3277._m1) + floatBitsToInt(_2057)) + int(uint(_3280) < uint(_3275))) + (int((uint(_3289) < uint(_3280)) ? 4294967295u : 0u) & 1)) << 2u) | (_3297 >> 30u)) & 1023u) * 16ul))._m0;
+        uint _3327 = uintPointer(_3322 + uint64_t(_3297 & 1073741823u)).value;
+        precise float _4753 = _4371 * ((bitfieldExtract(_3327, int(0u), int(1u)) != 0u) ? 1.0 : 9.9999997473787516355514526367188e-06);
+        int _3331 = _3329 * 16;
+        int _3336 = _3331 + floatBitsToInt(_2056);
+        uint _3361 = uint(_3336);
+        uint _3371 = _35(_42._m0)._m0[108u].x;
+        uint _3376 = _35(_42._m0)._m0[108u].y;
+        uint64_t _3386 = _10(((uint64_t(_3376) << 32u) | uint64_t(_3371)) + (uint64_t(((uint((int(_3333._m1) + floatBitsToInt(_2057)) + int(uint(_3336) < uint(_3331))) << 2u) | (_3361 >> 30u)) & 1023u) * 16ul))._m0;
+        uvec4 _3391 = uvec4Pointer(_3386 + uint64_t(_3361 & 1073741823u)).value;
+        precise float _4757 = uintBitsToFloat(_3391.y) * _4723;
+        precise float _4761 = _4718 * ((!(bitfieldExtract(_2977 >> 1u, int(0u), int(1u)) != 0u)) ? 1.0 : 9.9999997473787516355514526367188e-06);
+        _2456 _4765;
+        umulExtended(uint(_4720), 16u, _4765._m1, _4765._m0);
+        int _4777 = _2938 + 6;
+        int _3059 = _2980 * 16;
+        int _3064 = _3059 + floatBitsToInt(_2056);
+        int _3123 = _3064 + 12;
+        uint _3131 = uint(_3123);
+        uint _3141 = _35(_42._m0)._m0[108u].x;
+        uint _3146 = _35(_42._m0)._m0[108u].y;
+        uint64_t _3156 = _10(((uint64_t(_3146) << 32u) | uint64_t(_3141)) + (uint64_t(((uint(((int(_3061._m1) + floatBitsToInt(_2057)) + int(uint(_3064) < uint(_3059))) + (int((uint(_3123) < uint(_3064)) ? 4294967295u : 0u) & 1)) << 2u) | (_3131 >> 30u)) & 1023u) * 16ul))._m0;
+        uint _3161 = uintPointer(_3156 + uint64_t(_3131 & 1073741823u)).value;
+        precise float _4819 = _4399 * ((bitfieldExtract(_3161, int(0u), int(1u)) != 0u) ? 1.0 : 9.9999997473787516355514526367188e-06);
+        precise float _4823 = _4747 * ((!(bitfieldExtract(_3273 >> 1u, int(0u), int(1u)) != 0u)) ? 1.0 : 9.9999997473787516355514526367188e-06);
+        int _3165 = _3120 * 16;
+        int _3170 = _3165 + floatBitsToInt(_2056);
+        int _3193 = _3170 + 12;
+        uint _3201 = uint(_3193);
+        uint _3211 = _35(_42._m0)._m0[108u].x;
+        uint _3216 = _35(_42._m0)._m0[108u].y;
+        uint64_t _3226 = _10(((uint64_t(_3216) << 32u) | uint64_t(_3211)) + (uint64_t(((uint(((int(_3167._m1) + floatBitsToInt(_2057)) + int(uint(_3170) < uint(_3165))) + (int((uint(_3193) < uint(_3170)) ? 4294967295u : 0u) & 1)) << 2u) | (_3201 >> 30u)) & 1023u) * 16ul))._m0;
+        uint _3231 = uintPointer(_3226 + uint64_t(_3201 & 1073741823u)).value;
+        precise float _4827 = _4383 * ((bitfieldExtract(_3231, int(0u), int(1u)) != 0u) ? 1.0 : 9.9999997473787516355514526367188e-06);
+        int _3347 = _3330 * 16;
+        int _3352 = _3347 + floatBitsToInt(_2056);
+        uint _3416 = uint(_3352);
+        uint _3426 = _35(_42._m0)._m0[108u].x;
+        uint _3431 = _35(_42._m0)._m0[108u].y;
+        uint64_t _3441 = _10(((uint64_t(_3431) << 32u) | uint64_t(_3426)) + (uint64_t(((uint((int(_3349._m1) + floatBitsToInt(_2057)) + int(uint(_3352) < uint(_3347))) << 2u) | (_3416 >> 30u)) & 1023u) * 16ul))._m0;
+        uvec4 _3446 = uvec4Pointer(_3441 + uint64_t(_3416 & 1073741823u)).value;
+        precise float _4831 = uintBitsToFloat(_3446.x) * _4723;
+        precise float _4835 = uintBitsToFloat(_3446.y) * _4723;
+        precise float _4839 = uintBitsToFloat(_3446.w) * _4723;
+        int _4841 = _2936 + 2;
+        precise float _4844 = uintBitsToFloat(_3391.w) * _4723;
+        int _4846 = _2938 + 5;
+        _2456 _4849;
+        umulExtended(uint(_4777), 16u, _4849._m1, _4849._m0);
+        int _4861 = _2938 + 7;
+        precise float _4864 = _4819 * ((!(bitfieldExtract(_3161 >> 1u, int(0u), int(1u)) != 0u)) ? 1.0 : 9.9999997473787516355514526367188e-06);
+        int _4866 = _2936 + 1;
+        precise float _4869 = _4714 * ((!(bitfieldExtract(_3057 >> 1u, int(0u), int(1u)) != 0u)) ? 1.0 : 9.9999997473787516355514526367188e-06);
+        int _4871 = _2936 + 3;
+        int _4872 = _2936 + 4;
+        int _3401 = _3346 * 16;
+        int _3406 = _3401 + floatBitsToInt(_2056);
+        uint _3472 = uint(_3406);
+        uint _3482 = _35(_42._m0)._m0[108u].x;
+        uint _3487 = _35(_42._m0)._m0[108u].y;
+        uint64_t _3497 = _10(((uint64_t(_3487) << 32u) | uint64_t(_3482)) + (uint64_t(((uint((int(_3403._m1) + floatBitsToInt(_2057)) + int(uint(_3406) < uint(_3401))) << 2u) | (_3472 >> 30u)) & 1023u) * 16ul))._m0;
+        uvec4 _3502 = uvec4Pointer(_3497 + uint64_t(_3472 & 1073741823u)).value;
+        precise float _4875 = uintBitsToFloat(_3502.x) * _4723;
+        precise float _4881 = uintBitsToFloat(_3502.y) * _4723;
+        precise float _4885 = uintBitsToFloat(_3502.z) * _4723;
+        precise float _4889 = uintBitsToFloat(_3502.w) * _4723;
+        _2456 _4893;
+        umulExtended(uint(_4841), 16u, _4893._m1, _4893._m0);
+        precise float _4907 = uintBitsToFloat(_3391.x) * _4723;
+        int _4948 = _2980 + 1;
+        _2456 _4951;
+        umulExtended(uint(_4846), 16u, _4951._m1, _4951._m0);
+        precise float _4965 = _4827 * ((!(bitfieldExtract(_3231 >> 1u, int(0u), int(1u)) != 0u)) ? 1.0 : 9.9999997473787516355514526367188e-06);
+        precise float _4969 = uintBitsToFloat(_3446.z) * _4723;
+        _2456 _4973;
+        umulExtended(uint(_4866), 16u, _4973._m1, _4973._m0);
+        precise float _4987 = _4709 * ((!(bitfieldExtract(_3117 >> 1u, int(0u), int(1u)) != 0u)) ? 1.0 : 9.9999997473787516355514526367188e-06);
+        int _3456 = _3400 * 16;
+        int _3461 = _3456 + floatBitsToInt(_2056);
+        uint _3527 = uint(_3461);
+        uint _3537 = _35(_42._m0)._m0[108u].x;
+        uint _3542 = _35(_42._m0)._m0[108u].y;
+        uint64_t _3552 = _10(((uint64_t(_3542) << 32u) | uint64_t(_3537)) + (uint64_t(((uint((int(_3458._m1) + floatBitsToInt(_2057)) + int(uint(_3461) < uint(_3456))) << 2u) | (_3527 >> 30u)) & 1023u) * 16ul))._m0;
+        uvec4 _3557 = uvec4Pointer(_3552 + uint64_t(_3527 & 1073741823u)).value;
+        precise float _4991 = uintBitsToFloat(_3557.x) * _4723;
+        precise float _4995 = uintBitsToFloat(_3557.y) * _4723;
+        _2456 _4999;
+        umulExtended(uint(_4871), 16u, _4999._m1, _4999._m0);
+        precise float _5013 = uintBitsToFloat(_3557.z) * _4723;
+        precise float _5017 = uintBitsToFloat(_3557.w) * _4723;
+        _2456 _5060;
+        umulExtended(uint(_4861), 16u, _5060._m1, _5060._m0);
+        int _3512 = _3415 * 16;
+        int _3517 = _3512 + floatBitsToInt(_2056);
+        uint _3581 = uint(_3517);
+        uint _3591 = _35(_42._m0)._m0[108u].x;
+        uint _3596 = _35(_42._m0)._m0[108u].y;
+        uint64_t _3606 = _10(((uint64_t(_3596) << 32u) | uint64_t(_3591)) + (uint64_t(((uint((int(_3514._m1) + floatBitsToInt(_2057)) + int(uint(_3517) < uint(_3512))) << 2u) | (_3581 >> 30u)) & 1023u) * 16ul))._m0;
+        uvec4 _3611 = uvec4Pointer(_3606 + uint64_t(_3581 & 1073741823u)).value;
+        precise float _5074 = uintBitsToFloat(_3611.x) * _4723;
+        precise float _5078 = uintBitsToFloat(_3611.y) * _4723;
+        _2456 _5121;
+        umulExtended(uint(_4872), 16u, _5121._m1, _5121._m0);
+        precise float _5145 = uintBitsToFloat(_3391.z) * _4723;
+        _2456 _5149;
+        umulExtended(uint(_4948), 16u, _5149._m1, _5149._m0);
+        precise float _5163 = uintBitsToFloat(_3611.z) * _4723;
+        precise float _5167 = uintBitsToFloat(_3611.w) * _4723;
+        _2456 _5210;
+        umulExtended(uint(_4402), 16u, _5210._m1, _5210._m0);
+        precise float _5224 = _4753 * ((!(bitfieldExtract(_3327 >> 1u, int(0u), int(1u)) != 0u)) ? 1.0 : 9.9999997473787516355514526367188e-06);
+        int _3621 = _3471 * 16;
+        int _3626 = _3621 + floatBitsToInt(_2056);
+        uint _3688 = uint(_3626);
+        uint _3698 = _35(_42._m0)._m0[108u].x;
+        uint _3703 = _35(_42._m0)._m0[108u].y;
+        uint64_t _3713 = _10(((uint64_t(_3703) << 32u) | uint64_t(_3698)) + (uint64_t(((uint((int(_3623._m1) + floatBitsToInt(_2057)) + int(uint(_3626) < uint(_3621))) << 2u) | (_3688 >> 30u)) & 1023u) * 16ul))._m0;
+        uvec4 _3718 = uvec4Pointer(_3713 + uint64_t(_3688 & 1073741823u)).value;
+        precise float _5228 = uintBitsToFloat(_3718.x) * _4723;
+        _2456 _5271;
+        umulExtended(uint(_4405), 16u, _5271._m1, _5271._m0);
+        precise float _5285 = uintBitsToFloat(_3718.y) * _4723;
+        precise float _5289 = uintBitsToFloat(_3718.z) * _4723;
+        precise float _5332 = uintBitsToFloat(_3718.w) * _4723;
+        int _3674 = _3511 * 16;
+        int _3679 = _3674 + floatBitsToInt(_2056);
+        uint _3741 = uint(_3679);
+        uint _3751 = _35(_42._m0)._m0[108u].x;
+        uint _3756 = _35(_42._m0)._m0[108u].y;
+        uint64_t _3766 = _10(((uint64_t(_3756) << 32u) | uint64_t(_3751)) + (uint64_t(((uint((int(_3676._m1) + floatBitsToInt(_2057)) + int(uint(_3679) < uint(_3674))) << 2u) | (_3741 >> 30u)) & 1023u) * 16ul))._m0;
+        uvec4 _3771 = uvec4Pointer(_3766 + uint64_t(_3741 & 1073741823u)).value;
+        precise float _5336 = uintBitsToFloat(_3771.x) * _4723;
+        precise float _5340 = uintBitsToFloat(_3771.y) * _4723;
+        precise float _5432 = uintBitsToFloat(_3771.z) * _4723;
+        precise float _5436 = uintBitsToFloat(_3771.w) * _4723;
+        _2456 _5479;
+        umulExtended(uint(_4436), 16u, _5479._m1, _5479._m0);
+        _2456 _5542;
+        umulExtended(uint(_4452), 16u, _5542._m1, _5542._m0);
+        int _5598 = _2980 + 6;
+        int _5604 = _2980 + 7;
+        int _5649 = _3234 + 3;
+        int _5689 = _3234 + 4;
+        _2456 _5692;
+        umulExtended(uint(_4509), 16u, _5692._m1, _5692._m0);
+        _2456 _5755;
+        umulExtended(uint(_4524), 16u, _5755._m1, _5755._m0);
+        _2456 _5808;
+        umulExtended(uint(_4525), 16u, _5808._m1, _5808._m0);
+        precise float _5861 = _948 * _948;
+        _2456 _5865;
+        umulExtended(uint(_4540), 16u, _5865._m1, _5865._m0);
+        precise float _5919 = _949 + (-0.24400000274181365966796875);
+        _2456 _5923;
+        umulExtended(uint(_5649), 16u, _5923._m1, _5923._m0);
+        _2456 _5986;
+        umulExtended(uint(_5689), 16u, _5986._m1, _5986._m0);
+        int _6086 = _3234 + 5;
+        int _6126 = _3234 + 6;
+        int _6127 = _3234 + 7;
+        _2456 _6252;
+        umulExtended(uint(_4453), 16u, _6252._m1, _6252._m0);
+        _2456 _6335;
+        umulExtended(uint(_4454), 16u, _6335._m1, _6335._m0);
+        int _6347 = _3120 + 5;
+        precise float _6361 = _949 + (-0.4880000054836273193359375);
+        int _6368 = _3120 + 6;
+        _2456 _6410;
+        umulExtended(uint(_5598), 16u, _6410._m1, _6410._m0);
+        int _6422 = _3164 + 5;
+        _2456 _6469;
+        umulExtended(uint(_6347), 16u, _6469._m1, _6469._m0);
+        int _6496 = _3164 + 6;
+        int _6502 = _3120 + 7;
+        _2456 _6505;
+        umulExtended(uint(_6368), 16u, _6505._m1, _6505._m0);
+        _2456 _6598;
+        umulExtended(uint(_5604), 16u, _6598._m1, _6598._m0);
+        _2456 _6661;
+        umulExtended(uint(_6422), 16u, _6661._m1, _6661._m0);
+        int _6673 = _3164 + 7;
+        _2456 _6720;
+        umulExtended(uint(_6496), 16u, _6720._m1, _6720._m0);
+        _2456 _6814;
+        umulExtended(uint(_6502), 16u, _6814._m1, _6814._m0);
+        _2456 _6877;
+        umulExtended(uint(_6086), 16u, _6877._m1, _6877._m0);
+        precise float _6896 = _4723 + _4761;
+        _2456 _6944;
+        umulExtended(uint(_6126), 16u, _6944._m1, _6944._m0);
+        _2456 _6997;
+        umulExtended(uint(_6673), 16u, _6997._m1, _6997._m0);
+        _2456 _7050;
+        umulExtended(uint(_6127), 16u, _7050._m1, _7050._m0);
+        float _7258 = inversesqrt(fma(_952, _952, fma(_5919, _5919, _5861)));
+        float _7261 = inversesqrt(fma(_952, _952, fma(_6361, _6361, _5861)));
+        precise float _7265 = _7258 * _952;
+        precise float _7268 = 1.0 / fma(_4208, _4208, fma(_4181, _4181, _4076));
+        precise float _7272 = _7258 * _948;
+        precise float _7279 = _1428 * (-_7265);
+        precise float _7287 = fma(_1432, _7272, -_7279);
+        precise float _7291 = _7261 * _952;
+        precise float _7295 = _6361 * _7261;
+        precise float _7299 = _7261 * _948;
+        precise float _7306 = _1362 * (-_7291);
+        precise float _7314 = fma(_1355, _7299, -_7306);
+        _29 _7320 = _32(_42._m6[19u])._m0[6u];
+        _29 _7324 = _32(_42._m6[19u])._m0[6u];
+        precise float _7333 = fma(-_7268, uintBitsToFloat(_7320._m0[0].x), uintBitsToFloat(_7324._m0[0].y)) + 1.0;
+        _29 _7339 = _32(_42._m6[19u])._m0[1u];
+        precise float _7353 = (-_7287) + _949;
+        precise float _7360 = (-_7314) + _949;
+        precise float _7363 = 0.0 + ((!(uint(int(_7339._m0[2].x) & 262144) != 0u)) ? spvNClamp(_7333, 0.0, 1.0) : 0.0);
+        float _7366 = spvNClamp(_7363, 0.0, 1.0);
+        precise float _7376 = fma(_7366, _7360, _7314);
+        precise float _7380 = _1355 * _7295;
+        precise float _7387 = _1362 * (-_7295);
+        precise float _7391 = _6896 + _4987;
+        precise float _7400 = _1419 * _1419;
+        precise float _7404 = _7400 * _1446;
+        float _151 = _1446;
+        if (!_1343)
+        {
+            precise float _7412 = _1446 * 0.699999988079071044921875;
+            _151 = _7412;
+        }
+        float _152 = _1362;
+        if (!_1343)
+        {
+            precise float _7441 = _1362 + (-_961);
+            _152 = _7441;
+        }
+        int _4644 = _4640 * 16;
+        int _4649 = _4644 + floatBitsToInt(_2056);
+        uint _4668 = uint(_4649);
+        uint _4678 = _35(_42._m0)._m0[108u].x;
+        uint _4683 = _35(_42._m0)._m0[108u].y;
+        uint64_t _4693 = _10(((uint64_t(_4683) << 32u) | uint64_t(_4678)) + (uint64_t(((uint((int(_4646._m1) + floatBitsToInt(_2057)) + int(uint(_4649) < uint(_4644))) << 2u) | (_4668 >> 30u)) & 1023u) * 16ul))._m0;
+        uvec4 _4698 = uvec4Pointer(_4693 + uint64_t(_4668 & 1073741823u)).value;
+        float _153 = uintBitsToFloat(_4698.w);
+        if (_1343)
+        {
+            precise float _7451 = _1428 + (-_961);
+            _153 = _7451;
+        }
+        float _154 = uintBitsToFloat(_4698.z);
+        if (!_1343)
+        {
+            precise float _7470 = (-_1355) + (-_962);
+            _154 = _7470;
+        }
+        float _155 = _152;
+        if (!_1343)
+        {
+            precise float _7479 = _152 * 0.18350000679492950439453125;
+            _155 = _7479;
+        }
+        float _156 = _155;
+        if (_1343)
+        {
+            precise float _7487 = _153 * 0.3670000135898590087890625;
+            _156 = _7487;
+        }
+        float _157 = _153;
+        if (_1343)
+        {
+            precise float _7500 = (-_1432) + (-_962);
+            _157 = _7500;
+        }
+        float _158 = _154;
+        if (!_1343)
+        {
+            precise float _7507 = _154 * 0.18350000679492950439453125;
+            _158 = _7507;
+        }
+        float _159 = _158;
+        if (_1343)
+        {
+            precise float _7513 = _157 * 0.3670000135898590087890625;
+            _159 = _7513;
+        }
+        precise float _7518 = _7391 + _4869;
+        precise float _7527 = _7518 + _4864;
+        precise float _7531 = _7527 + _4965;
+        precise float _7535 = _7531 + _4823;
+        precise float _7549 = _5224 + _7535;
+        precise float _7577 = 1.0 / _7549;
+        int _3566 = _3455 * 16;
+        int _3571 = _3566 + floatBitsToInt(_2056);
+        uint _3635 = uint(_3571);
+        uint _3645 = _35(_42._m0)._m0[108u].x;
+        uint _3650 = _35(_42._m0)._m0[108u].y;
+        uint64_t _3660 = _10(((uint64_t(_3650) << 32u) | uint64_t(_3645)) + (uint64_t(((uint((int(_3568._m1) + floatBitsToInt(_2057)) + int(uint(_3571) < uint(_3566))) << 2u) | (_3635 >> 30u)) & 1023u) * 16ul))._m0;
+        uvec4 _3665 = uvec4Pointer(_3660 + uint64_t(_3635 & 1073741823u)).value;
+        int _4891 = _4841 * 16;
+        int _4896 = _4891 + floatBitsToInt(_2056);
+        uint _5080 = uint(_4896);
+        uint _5090 = _35(_42._m0)._m0[108u].x;
+        uint _5095 = _35(_42._m0)._m0[108u].y;
+        uint64_t _5105 = _10(((uint64_t(_5095) << 32u) | uint64_t(_5090)) + (uint64_t(((uint((int(_4893._m1) + floatBitsToInt(_2057)) + int(uint(_4896) < uint(_4891))) << 2u) | (_5080 >> 30u)) & 1023u) * 16ul))._m0;
+        uvec4 _5110 = uvec4Pointer(_5105 + uint64_t(_5080 & 1073741823u)).value;
+        int _4406 = _4401 * 16;
+        int _4411 = _4406 + floatBitsToInt(_2056);
+        uint _5438 = uint(_4411);
+        uint _5448 = _35(_42._m0)._m0[108u].x;
+        uint _5453 = _35(_42._m0)._m0[108u].y;
+        uint64_t _5463 = _10(((uint64_t(_5453) << 32u) | uint64_t(_5448)) + (uint64_t(((uint((int(_4408._m1) + floatBitsToInt(_2057)) + int(uint(_4411) < uint(_4406))) << 2u) | (_5438 >> 30u)) & 1023u) * 16ul))._m0;
+        uvec4 _5468 = uvec4Pointer(_5463 + uint64_t(_5438 & 1073741823u)).value;
+        int _5540 = _4452 * 16;
+        int _5545 = _5540 + floatBitsToInt(_2056);
+        uint _5820 = uint(_5545);
+        uint _5830 = _35(_42._m0)._m0[108u].x;
+        uint _5835 = _35(_42._m0)._m0[108u].y;
+        uint64_t _5845 = _10(((uint64_t(_5835) << 32u) | uint64_t(_5830)) + (uint64_t(((uint((int(_5542._m1) + floatBitsToInt(_2057)) + int(uint(_5545) < uint(_5540))) << 2u) | (_5820 >> 30u)) & 1023u) * 16ul))._m0;
+        uvec4 _5850 = uvec4Pointer(_5845 + uint64_t(_5820 & 1073741823u)).value;
+        int _5806 = _4525 * 16;
+        int _5811 = _5806 + floatBitsToInt(_2056);
+        uint _6087 = uint(_5811);
+        uint _6097 = _35(_42._m0)._m0[108u].x;
+        uint _6102 = _35(_42._m0)._m0[108u].y;
+        uint64_t _6112 = _10(((uint64_t(_6102) << 32u) | uint64_t(_6097)) + (uint64_t(((uint((int(_5808._m1) + floatBitsToInt(_2057)) + int(uint(_5811) < uint(_5806))) << 2u) | (_6087 >> 30u)) & 1023u) * 16ul))._m0;
+        uvec4 _6117 = uvec4Pointer(_6112 + uint64_t(_6087 & 1073741823u)).value;
+        int _5269 = _4405 * 16;
+        int _5274 = _5269 + floatBitsToInt(_2056);
+        uint _5605 = uint(_5274);
+        uint _5615 = _35(_42._m0)._m0[108u].x;
+        uint _5620 = _35(_42._m0)._m0[108u].y;
+        uint64_t _5630 = _10(((uint64_t(_5620) << 32u) | uint64_t(_5615)) + (uint64_t(((uint((int(_5271._m1) + floatBitsToInt(_2057)) + int(uint(_5274) < uint(_5269))) << 2u) | (_5605 >> 30u)) & 1023u) * 16ul))._m0;
+        uvec4 _5635 = uvec4Pointer(_5630 + uint64_t(_5605 & 1073741823u)).value;
+        precise float _7711 = _7577 * fma(uintBitsToFloat(_6117.w), _5224, fma(uintBitsToFloat(_5850.w), _4823, fma(uintBitsToFloat(_5635.w), _4965, fma(uintBitsToFloat(_5468.w), _4864, fma(uintBitsToFloat(_5110.w), _4869, fma(uintBitsToFloat(_4698.w), _4987, fma(uintBitsToFloat(_3665.w), _4761, _4839)))))));
+        int _3780 = _3580 * 16;
+        int _3785 = _3780 + floatBitsToInt(_2056);
+        uint _3848 = uint(_3785);
+        uint _3858 = _35(_42._m0)._m0[108u].x;
+        uint _3863 = _35(_42._m0)._m0[108u].y;
+        uint64_t _3873 = _10(((uint64_t(_3863) << 32u) | uint64_t(_3858)) + (uint64_t(((uint((int(_3782._m1) + floatBitsToInt(_2057)) + int(uint(_3785) < uint(_3780))) << 2u) | (_3848 >> 30u)) & 1023u) * 16ul))._m0;
+        uvec4 _3878 = uvec4Pointer(_3873 + uint64_t(_3848 & 1073741823u)).value;
+        int _4971 = _4866 * 16;
+        int _4976 = _4971 + floatBitsToInt(_2056);
+        uint _5291 = uint(_4976);
+        uint _5301 = _35(_42._m0)._m0[108u].x;
+        uint _5306 = _35(_42._m0)._m0[108u].y;
+        uint64_t _5316 = _10(((uint64_t(_5306) << 32u) | uint64_t(_5301)) + (uint64_t(((uint((int(_4973._m1) + floatBitsToInt(_2057)) + int(uint(_4976) < uint(_4971))) << 2u) | (_5291 >> 30u)) & 1023u) * 16ul))._m0;
+        uvec4 _5321 = uvec4Pointer(_5316 + uint64_t(_5291 & 1073741823u)).value;
+        int _5147 = _4948 * 16;
+        int _5152 = _5147 + floatBitsToInt(_2056);
+        uint _5559 = uint(_5152);
+        uint _5569 = _35(_42._m0)._m0[108u].x;
+        uint _5574 = _35(_42._m0)._m0[108u].y;
+        uint64_t _5584 = _10(((uint64_t(_5574) << 32u) | uint64_t(_5569)) + (uint64_t(((uint((int(_5149._m1) + floatBitsToInt(_2057)) + int(uint(_5152) < uint(_5147))) << 2u) | (_5559 >> 30u)) & 1023u) * 16ul))._m0;
+        uvec4 _5589 = uvec4Pointer(_5584 + uint64_t(_5559 & 1073741823u)).value;
+        int _4510 = _4421 * 16;
+        int _4515 = _4510 + floatBitsToInt(_2056);
+        uint _5877 = uint(_4515);
+        uint _5887 = _35(_42._m0)._m0[108u].x;
+        uint _5892 = _35(_42._m0)._m0[108u].y;
+        uint64_t _5902 = _10(((uint64_t(_5892) << 32u) | uint64_t(_5887)) + (uint64_t(((uint((int(_4512._m1) + floatBitsToInt(_2057)) + int(uint(_4515) < uint(_4510))) << 2u) | (_5877 >> 30u)) & 1023u) * 16ul))._m0;
+        uvec4 _5907 = uvec4Pointer(_5902 + uint64_t(_5877 & 1073741823u)).value;
+        int _4546 = _4469 * 16;
+        int _4551 = _4546 + floatBitsToInt(_2056);
+        uint _5940 = uint(_4551);
+        uint _5950 = _35(_42._m0)._m0[108u].x;
+        uint _5955 = _35(_42._m0)._m0[108u].y;
+        uint64_t _5965 = _10(((uint64_t(_5955) << 32u) | uint64_t(_5950)) + (uint64_t(((uint((int(_4548._m1) + floatBitsToInt(_2057)) + int(uint(_4551) < uint(_4546))) << 2u) | (_5940 >> 30u)) & 1023u) * 16ul))._m0;
+        uvec4 _5970 = uvec4Pointer(_5965 + uint64_t(_5940 & 1073741823u)).value;
+        int _4060 = _3995 * 16;
+        int _4065 = _4060 + floatBitsToInt(_2056);
+        uint _4117 = uint(_4065);
+        uint _4127 = _35(_42._m0)._m0[108u].x;
+        uint _4132 = _35(_42._m0)._m0[108u].y;
+        uint64_t _4142 = _10(((uint64_t(_4132) << 32u) | uint64_t(_4127)) + (uint64_t(((uint((int(_4062._m1) + floatBitsToInt(_2057)) + int(uint(_4065) < uint(_4060))) << 2u) | (_4117 >> 30u)) & 1023u) * 16ul))._m0;
+        uvec4 _4147 = uvec4Pointer(_4142 + uint64_t(_4117 & 1073741823u)).value;
+        int _5863 = _4540 * 16;
+        int _5868 = _5863 + floatBitsToInt(_2056);
+        uint _6128 = uint(_5868);
+        uint _6138 = _35(_42._m0)._m0[108u].x;
+        uint _6143 = _35(_42._m0)._m0[108u].y;
+        uint64_t _6153 = _10(((uint64_t(_6143) << 32u) | uint64_t(_6138)) + (uint64_t(((uint((int(_5865._m1) + floatBitsToInt(_2057)) + int(uint(_5868) < uint(_5863))) << 2u) | (_6128 >> 30u)) & 1023u) * 16ul))._m0;
+        uvec4 _6158 = uvec4Pointer(_6153 + uint64_t(_6128 & 1073741823u)).value;
+        precise float _7760 = _7577 * fma(uintBitsToFloat(_6158.w), _5224, fma(uintBitsToFloat(_5970.w), _4823, fma(uintBitsToFloat(_5907.w), _4965, fma(uintBitsToFloat(_5589.w), _4864, fma(uintBitsToFloat(_5321.w), _4869, fma(uintBitsToFloat(_4147.w), _4987, fma(uintBitsToFloat(_3878.w), _4761, _4844)))))));
+        int _3981 = _3940 * 16;
+        int _3986 = _3981 + floatBitsToInt(_2056);
+        uint _4021 = uint(_3986);
+        uint _4031 = _35(_42._m0)._m0[108u].x;
+        uint _4036 = _35(_42._m0)._m0[108u].y;
+        uint64_t _4046 = _10(((uint64_t(_4036) << 32u) | uint64_t(_4031)) + (uint64_t(((uint((int(_3983._m1) + floatBitsToInt(_2057)) + int(uint(_3986) < uint(_3981))) << 2u) | (_4021 >> 30u)) & 1023u) * 16ul))._m0;
+        uvec4 _4051 = uvec4Pointer(_4046 + uint64_t(_4021 & 1073741823u)).value;
+        int _4725 = _4711 * 16;
+        int _4730 = _4725 + floatBitsToInt(_2056);
+        uint _4778 = uint(_4730);
+        uint _4788 = _35(_42._m0)._m0[108u].x;
+        uint _4793 = _35(_42._m0)._m0[108u].y;
+        uint64_t _4803 = _10(((uint64_t(_4793) << 32u) | uint64_t(_4788)) + (uint64_t(((uint((int(_4727._m1) + floatBitsToInt(_2057)) + int(uint(_4730) < uint(_4725))) << 2u) | (_4778 >> 30u)) & 1023u) * 16ul))._m0;
+        uvec4 _4808 = uvec4Pointer(_4803 + uint64_t(_4778 & 1073741823u)).value;
+        int _4422 = _4403 * 16;
+        int _4427 = _4422 + floatBitsToInt(_2056);
+        uint _5650 = uint(_4427);
+        uint _5660 = _35(_42._m0)._m0[108u].x;
+        uint _5665 = _35(_42._m0)._m0[108u].y;
+        uint64_t _5675 = _10(((uint64_t(_5665) << 32u) | uint64_t(_5660)) + (uint64_t(((uint((int(_4424._m1) + floatBitsToInt(_2057)) + int(uint(_4427) < uint(_4422))) << 2u) | (_5650 >> 30u)) & 1023u) * 16ul))._m0;
+        uvec4 _5680 = uvec4Pointer(_5675 + uint64_t(_5650 & 1073741823u)).value;
+        int _5477 = _4436 * 16;
+        int _5482 = _5477 + floatBitsToInt(_2056);
+        uint _5767 = uint(_5482);
+        uint _5777 = _35(_42._m0)._m0[108u].x;
+        uint _5782 = _35(_42._m0)._m0[108u].y;
+        uint64_t _5792 = _10(((uint64_t(_5782) << 32u) | uint64_t(_5777)) + (uint64_t(((uint((int(_5479._m1) + floatBitsToInt(_2057)) + int(uint(_5482) < uint(_5477))) << 2u) | (_5767 >> 30u)) & 1023u) * 16ul))._m0;
+        uvec4 _5797 = uvec4Pointer(_5792 + uint64_t(_5767 & 1073741823u)).value;
+        int _5690 = _4509 * 16;
+        int _5695 = _5690 + floatBitsToInt(_2056);
+        uint _5998 = uint(_5695);
+        uint _6008 = _35(_42._m0)._m0[108u].x;
+        uint _6013 = _35(_42._m0)._m0[108u].y;
+        uint64_t _6023 = _10(((uint64_t(_6013) << 32u) | uint64_t(_6008)) + (uint64_t(((uint((int(_5692._m1) + floatBitsToInt(_2057)) + int(uint(_5695) < uint(_5690))) << 2u) | (_5998 >> 30u)) & 1023u) * 16ul))._m0;
+        uvec4 _6028 = uvec4Pointer(_6023 + uint64_t(_5998 & 1073741823u)).value;
+        int _5921 = _5649 * 16;
+        int _5926 = _5921 + floatBitsToInt(_2056);
+        uint _6172 = uint(_5926);
+        uint _6182 = _35(_42._m0)._m0[108u].x;
+        uint _6187 = _35(_42._m0)._m0[108u].y;
+        uint64_t _6197 = _10(((uint64_t(_6187) << 32u) | uint64_t(_6182)) + (uint64_t(((uint((int(_5923._m1) + floatBitsToInt(_2057)) + int(uint(_5926) < uint(_5921))) << 2u) | (_6172 >> 30u)) & 1023u) * 16ul))._m0;
+        uvec4 _6202 = uvec4Pointer(_6197 + uint64_t(_6172 & 1073741823u)).value;
+        int _4997 = _4871 * 16;
+        int _5002 = _4997 + floatBitsToInt(_2056);
+        uint _5391 = uint(_5002);
+        uint _5401 = _35(_42._m0)._m0[108u].x;
+        uint _5406 = _35(_42._m0)._m0[108u].y;
+        uint64_t _5416 = _10(((uint64_t(_5406) << 32u) | uint64_t(_5401)) + (uint64_t(((uint((int(_4999._m1) + floatBitsToInt(_2057)) + int(uint(_5002) < uint(_4997))) << 2u) | (_5391 >> 30u)) & 1023u) * 16ul))._m0;
+        uvec4 _5421 = uvec4Pointer(_5416 + uint64_t(_5391 & 1073741823u)).value;
+        precise float _7764 = _7577 * fma(uintBitsToFloat(_6202.w), _5224, fma(uintBitsToFloat(_6028.w), _4823, fma(uintBitsToFloat(_5797.w), _4965, fma(uintBitsToFloat(_5680.w), _4864, fma(uintBitsToFloat(_5421.w), _4869, fma(uintBitsToFloat(_4808.w), _4987, fma(uintBitsToFloat(_4051.w), _4761, _4889)))))));
+        _29 _6265 = _32(_42._m6[16u])._m0[29u];
+        _29 _6273 = _32(_42._m6[16u])._m0[29u];
+        _29 _6279 = _32(_42._m6[16u])._m0[29u];
+        int _6283 = int(_6279._m0[3].x) + 64;
+        _29 _6285 = _32(_42._m6[16u])._m0[29u];
+        uint _6294 = uint(_6283);
+        uint _6304 = _35(_42._m0)._m0[108u].x;
+        uint _6309 = _35(_42._m0)._m0[108u].y;
+        uint64_t _6319 = _10(((uint64_t(_6309) << 32u) | uint64_t(_6304)) + (uint64_t(((uint((int(_6273._m0[3].y) + (int((_6265._m0[3].x < 0u) ? 4294967295u : 0u) & 1)) + (int((uint(_6283) < _6285._m0[3].x) ? 4294967295u : 0u) & 1)) << 2u) | (_6294 >> 30u)) & 1023u) * 16ul))._m0;
+        uvec4 _6324 = uvec4Pointer(_6319 + uint64_t(_6294 & 1073741823u)).value;
+        precise float _7768 = uintBitsToFloat(_6324.x) * _7711;
+        int _3727 = _3526 * 16;
+        int _3732 = _3727 + floatBitsToInt(_2056);
+        uint _3794 = uint(_3732);
+        uint _3804 = _35(_42._m0)._m0[108u].x;
+        uint _3809 = _35(_42._m0)._m0[108u].y;
+        uint64_t _3819 = _10(((uint64_t(_3809) << 32u) | uint64_t(_3804)) + (uint64_t(((uint((int(_3729._m1) + floatBitsToInt(_2057)) + int(uint(_3732) < uint(_3727))) << 2u) | (_3794 >> 30u)) & 1023u) * 16ul))._m0;
+        uvec4 _3824 = uvec4Pointer(_3819 + uint64_t(_3794 & 1073741823u)).value;
+        int _4438 = _4404 * 16;
+        int _4443 = _4438 + floatBitsToInt(_2056);
+        uint _4470 = uint(_4443);
+        uint _4480 = _35(_42._m0)._m0[108u].x;
+        uint _4485 = _35(_42._m0)._m0[108u].y;
+        uint64_t _4495 = _10(((uint64_t(_4485) << 32u) | uint64_t(_4480)) + (uint64_t(((uint((int(_4440._m1) + floatBitsToInt(_2057)) + int(uint(_4443) < uint(_4438))) << 2u) | (_4470 >> 30u)) & 1023u) * 16ul))._m0;
+        uvec4 _4500 = uvec4Pointer(_4495 + uint64_t(_4470 & 1073741823u)).value;
+        int _4526 = _4437 * 16;
+        int _4531 = _4526 + floatBitsToInt(_2056);
+        uint _4561 = uint(_4531);
+        uint _4571 = _35(_42._m0)._m0[108u].x;
+        uint _4576 = _35(_42._m0)._m0[108u].y;
+        uint64_t _4586 = _10(((uint64_t(_4576) << 32u) | uint64_t(_4571)) + (uint64_t(((uint((int(_4528._m1) + floatBitsToInt(_2057)) + int(uint(_4531) < uint(_4526))) << 2u) | (_4561 >> 30u)) & 1023u) * 16ul))._m0;
+        uvec4 _4591 = uvec4Pointer(_4586 + uint64_t(_4561 & 1073741823u)).value;
+        int _4763 = _4720 * 16;
+        int _4768 = _4763 + floatBitsToInt(_2056);
+        uint _5019 = uint(_4768);
+        uint _5029 = _35(_42._m0)._m0[108u].x;
+        uint _5034 = _35(_42._m0)._m0[108u].y;
+        uint64_t _5044 = _10(((uint64_t(_5034) << 32u) | uint64_t(_5029)) + (uint64_t(((uint((int(_4765._m1) + floatBitsToInt(_2057)) + int(uint(_4768) < uint(_4763))) << 2u) | (_5019 >> 30u)) & 1023u) * 16ul))._m0;
+        uvec4 _5049 = uvec4Pointer(_5044 + uint64_t(_5019 & 1073741823u)).value;
+        int _5119 = _4872 * 16;
+        int _5124 = _5119 + floatBitsToInt(_2056);
+        uint _5342 = uint(_5124);
+        uint _5352 = _35(_42._m0)._m0[108u].x;
+        uint _5357 = _35(_42._m0)._m0[108u].y;
+        uint64_t _5367 = _10(((uint64_t(_5357) << 32u) | uint64_t(_5352)) + (uint64_t(((uint((int(_5121._m1) + floatBitsToInt(_2057)) + int(uint(_5124) < uint(_5119))) << 2u) | (_5342 >> 30u)) & 1023u) * 16ul))._m0;
+        uvec4 _5372 = uvec4Pointer(_5367 + uint64_t(_5342 & 1073741823u)).value;
+        int _5753 = _4524 * 16;
+        int _5758 = _5753 + floatBitsToInt(_2056);
+        uint _6047 = uint(_5758);
+        uint _6057 = _35(_42._m0)._m0[108u].x;
+        uint _6062 = _35(_42._m0)._m0[108u].y;
+        uint64_t _6072 = _10(((uint64_t(_6062) << 32u) | uint64_t(_6057)) + (uint64_t(((uint((int(_5755._m1) + floatBitsToInt(_2057)) + int(uint(_5758) < uint(_5753))) << 2u) | (_6047 >> 30u)) & 1023u) * 16ul))._m0;
+        uvec4 _6077 = uvec4Pointer(_6072 + uint64_t(_6047 & 1073741823u)).value;
+        int _5984 = _5689 * 16;
+        int _5989 = _5984 + floatBitsToInt(_2056);
+        uint _6211 = uint(_5989);
+        uint _6221 = _35(_42._m0)._m0[108u].x;
+        uint _6226 = _35(_42._m0)._m0[108u].y;
+        uint64_t _6236 = _10(((uint64_t(_6226) << 32u) | uint64_t(_6221)) + (uint64_t(((uint((int(_5986._m1) + floatBitsToInt(_2057)) + int(uint(_5989) < uint(_5984))) << 2u) | (_6211 >> 30u)) & 1023u) * 16ul))._m0;
+        uvec4 _6241 = uvec4Pointer(_6236 + uint64_t(_6211 & 1073741823u)).value;
+        precise float _7772 = _7577 * fma(uintBitsToFloat(_6241.w), _5224, fma(uintBitsToFloat(_6077.w), _4823, fma(uintBitsToFloat(_4591.w), _4965, fma(uintBitsToFloat(_4500.w), _4864, fma(uintBitsToFloat(_5372.w), _4869, fma(uintBitsToFloat(_5049.w), _4987, fma(uintBitsToFloat(_3824.w), _4761, _5167)))))));
+        precise float _7836 = uintBitsToFloat(_2768.x) * _7711;
+        precise float _7840 = uintBitsToFloat(_2768.x) * _7764;
+        precise float _7849 = uintBitsToFloat(_2768.x) * _7772;
+        precise float _7863 = uintBitsToFloat(_6324.y) * _7711;
+        precise float _7917 = uintBitsToFloat(_6324.z) * _7711;
+        precise float _7936 = uintBitsToFloat(_2768.y) * _7711;
+        precise float _7995 = uintBitsToFloat(_2768.y) * _7764;
+        precise float _7999 = uintBitsToFloat(_2768.y) * _7772;
+        precise float _8003 = uintBitsToFloat(_2768.z) * _7711;
+        precise float _8027 = uintBitsToFloat(_2768.z) * _7764;
+        precise float _8036 = uintBitsToFloat(_2768.z) * _7772;
+        precise float _8085 = _7577 * fma(uintBitsToFloat(_6117.x), _5224, fma(uintBitsToFloat(_5850.x), _4823, fma(uintBitsToFloat(_5635.x), _4965, fma(uintBitsToFloat(_5468.x), _4864, fma(uintBitsToFloat(_5110.x), _4869, fma(uintBitsToFloat(_4698.x), _4987, fma(uintBitsToFloat(_3665.x), _4761, _4831)))))));
+        precise float _8088 = fma(uintBitsToFloat(_6324.x), _7760, _7836) * 0.2820948064327239990234375;
+        precise float _8182 = _7577 * fma(uintBitsToFloat(_6117.y), _5224, fma(uintBitsToFloat(_5850.y), _4823, fma(uintBitsToFloat(_5635.y), _4965, fma(uintBitsToFloat(_5468.y), _4864, fma(uintBitsToFloat(_5110.y), _4869, fma(uintBitsToFloat(_4698.y), _4987, fma(uintBitsToFloat(_3665.y), _4761, _4835)))))));
+        precise float _8185 = fma(uintBitsToFloat(_6324.y), _7760, _7936) * 0.2820948064327239990234375;
+        _29 _8215 = _32(_42._m6[18u])._m0[14u];
+        precise float _8245 = _7577 * fma(uintBitsToFloat(_6117.z), _5224, fma(uintBitsToFloat(_5850.z), _4823, fma(uintBitsToFloat(_5635.z), _4965, fma(uintBitsToFloat(_5468.z), _4864, fma(uintBitsToFloat(_5110.z), _4869, fma(uintBitsToFloat(_4698.z), _4987, fma(uintBitsToFloat(_3665.z), _4761, _4969)))))));
+        precise float _8249 = _7577 * fma(uintBitsToFloat(_6202.y), _5224, fma(uintBitsToFloat(_6028.y), _4823, fma(uintBitsToFloat(_5797.y), _4965, fma(uintBitsToFloat(_5680.y), _4864, fma(uintBitsToFloat(_5421.y), _4869, fma(uintBitsToFloat(_4808.y), _4987, fma(uintBitsToFloat(_4051.y), _4761, _4881)))))));
+        precise float _8252 = fma(uintBitsToFloat(_6324.z), _7760, _8003) * 0.2820948064327239990234375;
+        _29 _6528 = _32(_42._m6[16u])._m0[29u];
+        _29 _6536 = _32(_42._m6[16u])._m0[29u];
+        _29 _6542 = _32(_42._m6[16u])._m0[29u];
+        int _6546 = int(_6542._m0[3].x) + 80;
+        _29 _6548 = _32(_42._m6[16u])._m0[29u];
+        uint _6557 = uint(_6546);
+        uint _6567 = _35(_42._m0)._m0[108u].x;
+        uint _6572 = _35(_42._m0)._m0[108u].y;
+        uint64_t _6582 = _10(((uint64_t(_6572) << 32u) | uint64_t(_6567)) + (uint64_t(((uint((int(_6536._m0[3].y) + (int((_6528._m0[3].x < 0u) ? 4294967295u : 0u) & 1)) + (int((uint(_6546) < _6548._m0[3].x) ? 4294967295u : 0u) & 1)) << 2u) | (_6557 >> 30u)) & 1023u) * 16ul))._m0;
+        uvec4 _6587 = uvec4Pointer(_6582 + uint64_t(_6557 & 1073741823u)).value;
+        precise float _8255 = fma(uintBitsToFloat(_6587.y), _7760, _7995) * 0.2820948064327239990234375;
+        precise float _8289 = _5919 * _7258;
+        _29 _8302 = _32(_42._m6[18u])._m0[14u];
+        precise float _8322 = _7577 * fma(uintBitsToFloat(_6202.x), _5224, fma(uintBitsToFloat(_6028.x), _4823, fma(uintBitsToFloat(_5797.x), _4965, fma(uintBitsToFloat(_5680.x), _4864, fma(uintBitsToFloat(_5421.x), _4869, fma(uintBitsToFloat(_4808.x), _4987, fma(uintBitsToFloat(_4051.x), _4761, _4875)))))));
+        precise float _8325 = fma(uintBitsToFloat(_6587.x), _7760, _7840) * 0.2820948064327239990234375;
+        _29 _8348 = _32(_42._m6[18u])._m0[14u];
+        _29 _8357 = _32(_42._m6[18u])._m0[14u];
+        precise float _8387 = _7577 * fma(uintBitsToFloat(_6241.x), _5224, fma(uintBitsToFloat(_6077.x), _4823, fma(uintBitsToFloat(_4591.x), _4965, fma(uintBitsToFloat(_4500.x), _4864, fma(uintBitsToFloat(_5372.x), _4869, fma(uintBitsToFloat(_5049.x), _4987, fma(uintBitsToFloat(_3824.x), _4761, _5074)))))));
+        precise float _8391 = _7577 * fma(uintBitsToFloat(_6241.z), _5224, fma(uintBitsToFloat(_6077.z), _4823, fma(uintBitsToFloat(_4591.z), _4965, fma(uintBitsToFloat(_4500.z), _4864, fma(uintBitsToFloat(_5372.z), _4869, fma(uintBitsToFloat(_5049.z), _4987, fma(uintBitsToFloat(_3824.z), _4761, _5163)))))));
+        _29 _6743 = _32(_42._m6[16u])._m0[29u];
+        _29 _6751 = _32(_42._m6[16u])._m0[29u];
+        _29 _6757 = _32(_42._m6[16u])._m0[29u];
+        int _6762 = int(_6757._m0[3].x) + 96;
+        _29 _6764 = _32(_42._m6[16u])._m0[29u];
+        uint _6773 = uint(_6762);
+        uint _6783 = _35(_42._m0)._m0[108u].x;
+        uint _6788 = _35(_42._m0)._m0[108u].y;
+        uint64_t _6798 = _10(((uint64_t(_6788) << 32u) | uint64_t(_6783)) + (uint64_t(((uint((int(_6751._m0[3].y) + (int((_6743._m0[3].x < 0u) ? 4294967295u : 0u) & 1)) + (int((uint(_6762) < _6764._m0[3].x) ? 4294967295u : 0u) & 1)) << 2u) | (_6773 >> 30u)) & 1023u) * 16ul))._m0;
+        uvec4 _6803 = uvec4Pointer(_6798 + uint64_t(_6773 & 1073741823u)).value;
+        precise float _8394 = fma(uintBitsToFloat(_6803.x), _7760, _7849) * 0.2820948064327239990234375;
+        precise float _8397 = fma(uintBitsToFloat(_6803.z), _7760, _8036) * 0.2820948064327239990234375;
+        precise float _8401 = _1432 * _8289;
+        _29 _8429 = _32(_42._m6[18u])._m0[14u];
+        int _4007 = _3980 * 16;
+        int _4012 = _4007 + floatBitsToInt(_2056);
+        uint _4078 = uint(_4012);
+        uint _4088 = _35(_42._m0)._m0[108u].x;
+        uint _4093 = _35(_42._m0)._m0[108u].y;
+        uint64_t _4103 = _10(((uint64_t(_4093) << 32u) | uint64_t(_4088)) + (uint64_t(((uint((int(_4009._m1) + floatBitsToInt(_2057)) + int(uint(_4012) < uint(_4007))) << 2u) | (_4078 >> 30u)) & 1023u) * 16ul))._m0;
+        uvec4 _4108 = uvec4Pointer(_4103 + uint64_t(_4078 & 1073741823u)).value;
+        int _4949 = _4846 * 16;
+        int _4954 = _4949 + floatBitsToInt(_2056);
+        uint _5169 = uint(_4954);
+        uint _5179 = _35(_42._m0)._m0[108u].x;
+        uint _5184 = _35(_42._m0)._m0[108u].y;
+        uint64_t _5194 = _10(((uint64_t(_5184) << 32u) | uint64_t(_5179)) + (uint64_t(((uint((int(_4951._m1) + floatBitsToInt(_2057)) + int(uint(_4954) < uint(_4949))) << 2u) | (_5169 >> 30u)) & 1023u) * 16ul))._m0;
+        uvec4 _5199 = uvec4Pointer(_5194 + uint64_t(_5169 & 1073741823u)).value;
+        int _4455 = _4420 * 16;
+        int _4460 = _4455 + floatBitsToInt(_2056);
+        uint _5709 = uint(_4460);
+        uint _5719 = _35(_42._m0)._m0[108u].x;
+        uint _5724 = _35(_42._m0)._m0[108u].y;
+        uint64_t _5734 = _10(((uint64_t(_5724) << 32u) | uint64_t(_5719)) + (uint64_t(((uint((int(_4457._m1) + floatBitsToInt(_2057)) + int(uint(_4460) < uint(_4455))) << 2u) | (_5709 >> 30u)) & 1023u) * 16ul))._m0;
+        uvec4 _5739 = uvec4Pointer(_5734 + uint64_t(_5709 & 1073741823u)).value;
+        int _6250 = _4453 * 16;
+        int _6255 = _6250 + floatBitsToInt(_2056);
+        uint _6369 = uint(_6255);
+        uint _6379 = _35(_42._m0)._m0[108u].x;
+        uint _6384 = _35(_42._m0)._m0[108u].y;
+        uint64_t _6394 = _10(((uint64_t(_6384) << 32u) | uint64_t(_6379)) + (uint64_t(((uint((int(_6252._m1) + floatBitsToInt(_2057)) + int(uint(_6255) < uint(_6250))) << 2u) | (_6369 >> 30u)) & 1023u) * 16ul))._m0;
+        uvec4 _6399 = uvec4Pointer(_6394 + uint64_t(_6369 & 1073741823u)).value;
+        int _6467 = _6347 * 16;
+        int _6472 = _6467 + floatBitsToInt(_2056);
+        uint _6679 = uint(_6472);
+        uint _6689 = _35(_42._m0)._m0[108u].x;
+        uint _6694 = _35(_42._m0)._m0[108u].y;
+        uint64_t _6704 = _10(((uint64_t(_6694) << 32u) | uint64_t(_6689)) + (uint64_t(((uint((int(_6469._m1) + floatBitsToInt(_2057)) + int(uint(_6472) < uint(_6467))) << 2u) | (_6679 >> 30u)) & 1023u) * 16ul))._m0;
+        uvec4 _6709 = uvec4Pointer(_6704 + uint64_t(_6679 & 1073741823u)).value;
+        int _6659 = _6422 * 16;
+        int _6664 = _6659 + floatBitsToInt(_2056);
+        uint _6956 = uint(_6664);
+        uint _6966 = _35(_42._m0)._m0[108u].x;
+        uint _6971 = _35(_42._m0)._m0[108u].y;
+        uint64_t _6981 = _10(((uint64_t(_6971) << 32u) | uint64_t(_6966)) + (uint64_t(((uint((int(_6661._m1) + floatBitsToInt(_2057)) + int(uint(_6664) < uint(_6659))) << 2u) | (_6956 >> 30u)) & 1023u) * 16ul))._m0;
+        uvec4 _6986 = uvec4Pointer(_6981 + uint64_t(_6956 & 1073741823u)).value;
+        int _6875 = _6086 * 16;
+        int _6880 = _6875 + floatBitsToInt(_2056);
+        uint _7101 = uint(_6880);
+        uint _7111 = _35(_42._m0)._m0[108u].x;
+        uint _7116 = _35(_42._m0)._m0[108u].y;
+        uint64_t _7126 = _10(((uint64_t(_7116) << 32u) | uint64_t(_7111)) + (uint64_t(((uint((int(_6877._m1) + floatBitsToInt(_2057)) + int(uint(_6880) < uint(_6875))) << 2u) | (_7101 >> 30u)) & 1023u) * 16ul))._m0;
+        uvec4 _7131 = uvec4Pointer(_7126 + uint64_t(_7101 & 1073741823u)).value;
+        precise float _8454 = _7577 * fma(uintBitsToFloat(_7131.w), _5224, fma(uintBitsToFloat(_6986.w), _4823, fma(uintBitsToFloat(_6709.w), _4965, fma(uintBitsToFloat(_5739.w), _4864, fma(uintBitsToFloat(_6399.w), _4869, fma(uintBitsToFloat(_5199.w), _4987, fma(uintBitsToFloat(_4108.w), _4761, _5017)))))));
+        precise float _8468 = _7577 * fma(uintBitsToFloat(_6202.z), _5224, fma(uintBitsToFloat(_6028.z), _4823, fma(uintBitsToFloat(_5797.z), _4965, fma(uintBitsToFloat(_5680.z), _4864, fma(uintBitsToFloat(_5421.z), _4869, fma(uintBitsToFloat(_4808.z), _4987, fma(uintBitsToFloat(_4051.z), _4761, _4885)))))));
+        precise float _8471 = fma(uintBitsToFloat(_6587.z), _7760, _8027) * 0.2820948064327239990234375;
+        _29 _8474 = _32(_42._m6[18u])._m0[14u];
+        _29 _8483 = _32(_42._m6[18u])._m0[14u];
+        precise float _8494 = fma(_7366, _7353, _7287);
+        precise float _8498 = _8401 + _948;
+        int _4847 = _4777 * 16;
+        int _4852 = _4847 + floatBitsToInt(_2056);
+        uint _4909 = uint(_4852);
+        uint _4919 = _35(_42._m0)._m0[108u].x;
+        uint _4924 = _35(_42._m0)._m0[108u].y;
+        uint64_t _4934 = _10(((uint64_t(_4924) << 32u) | uint64_t(_4919)) + (uint64_t(((uint((int(_4849._m1) + floatBitsToInt(_2057)) + int(uint(_4852) < uint(_4847))) << 2u) | (_4909 >> 30u)) & 1023u) * 16ul))._m0;
+        uvec4 _4939 = uvec4Pointer(_4934 + uint64_t(_4909 & 1073741823u)).value;
+        int _6333 = _4454 * 16;
+        int _6338 = _6333 + floatBitsToInt(_2056);
+        uint _6428 = uint(_6338);
+        uint _6438 = _35(_42._m0)._m0[108u].x;
+        uint _6443 = _35(_42._m0)._m0[108u].y;
+        uint64_t _6453 = _10(((uint64_t(_6443) << 32u) | uint64_t(_6438)) + (uint64_t(((uint((int(_6335._m1) + floatBitsToInt(_2057)) + int(uint(_6338) < uint(_6333))) << 2u) | (_6428 >> 30u)) & 1023u) * 16ul))._m0;
+        uvec4 _6458 = uvec4Pointer(_6453 + uint64_t(_6428 & 1073741823u)).value;
+        int _6718 = _6496 * 16;
+        int _6723 = _6718 + floatBitsToInt(_2056);
+        uint _7009 = uint(_6723);
+        uint _7019 = _35(_42._m0)._m0[108u].x;
+        uint _7024 = _35(_42._m0)._m0[108u].y;
+        uint64_t _7034 = _10(((uint64_t(_7024) << 32u) | uint64_t(_7019)) + (uint64_t(((uint((int(_6720._m1) + floatBitsToInt(_2057)) + int(uint(_6723) < uint(_6718))) << 2u) | (_7009 >> 30u)) & 1023u) * 16ul))._m0;
+        uvec4 _7039 = uvec4Pointer(_7034 + uint64_t(_7009 & 1073741823u)).value;
+        int _6942 = _6126 * 16;
+        int _6947 = _6942 + floatBitsToInt(_2056);
+        uint _7140 = uint(_6947);
+        uint _7150 = _35(_42._m0)._m0[108u].x;
+        uint _7155 = _35(_42._m0)._m0[108u].y;
+        uint64_t _7165 = _10(((uint64_t(_7155) << 32u) | uint64_t(_7150)) + (uint64_t(((uint((int(_6944._m1) + floatBitsToInt(_2057)) + int(uint(_6947) < uint(_6942))) << 2u) | (_7140 >> 30u)) & 1023u) * 16ul))._m0;
+        uvec4 _7170 = uvec4Pointer(_7165 + uint64_t(_7140 & 1073741823u)).value;
+        int _3833 = _3620 * 16;
+        int _3838 = _3833 + floatBitsToInt(_2056);
+        uint _3887 = uint(_3838);
+        uint _3897 = _35(_42._m0)._m0[108u].x;
+        uint _3902 = _35(_42._m0)._m0[108u].y;
+        uint64_t _3912 = _10(((uint64_t(_3902) << 32u) | uint64_t(_3897)) + (uint64_t(((uint((int(_3835._m1) + floatBitsToInt(_2057)) + int(uint(_3838) < uint(_3833))) << 2u) | (_3887 >> 30u)) & 1023u) * 16ul))._m0;
+        uvec4 _3917 = uvec4Pointer(_3912 + uint64_t(_3887 & 1073741823u)).value;
+        int _6408 = _5598 * 16;
+        int _6413 = _6408 + floatBitsToInt(_2056);
+        uint _6620 = uint(_6413);
+        uint _6630 = _35(_42._m0)._m0[108u].x;
+        uint _6635 = _35(_42._m0)._m0[108u].y;
+        uint64_t _6645 = _10(((uint64_t(_6635) << 32u) | uint64_t(_6630)) + (uint64_t(((uint((int(_6410._m1) + floatBitsToInt(_2057)) + int(uint(_6413) < uint(_6408))) << 2u) | (_6620 >> 30u)) & 1023u) * 16ul))._m0;
+        uvec4 _6650 = uvec4Pointer(_6645 + uint64_t(_6620 & 1073741823u)).value;
+        int _6503 = _6368 * 16;
+        int _6508 = _6503 + floatBitsToInt(_2056);
+        uint _6836 = uint(_6508);
+        uint _6846 = _35(_42._m0)._m0[108u].x;
+        uint _6851 = _35(_42._m0)._m0[108u].y;
+        uint64_t _6861 = _10(((uint64_t(_6851) << 32u) | uint64_t(_6846)) + (uint64_t(((uint((int(_6505._m1) + floatBitsToInt(_2057)) + int(uint(_6508) < uint(_6503))) << 2u) | (_6836 >> 30u)) & 1023u) * 16ul))._m0;
+        uvec4 _6866 = uvec4Pointer(_6861 + uint64_t(_6836 & 1073741823u)).value;
+        precise float _8507 = _7577 * fma(uintBitsToFloat(_7170.x), _5224, fma(uintBitsToFloat(_7039.x), _4823, fma(uintBitsToFloat(_6866.x), _4965, fma(uintBitsToFloat(_6650.x), _4864, fma(uintBitsToFloat(_6458.x), _4869, fma(uintBitsToFloat(_4939.x), _4987, fma(uintBitsToFloat(_3917.x), _4761, _5336)))))));
+        precise float _8511 = _7577 * fma(uintBitsToFloat(_7170.y), _5224, fma(uintBitsToFloat(_7039.y), _4823, fma(uintBitsToFloat(_6866.y), _4965, fma(uintBitsToFloat(_6650.y), _4864, fma(uintBitsToFloat(_6458.y), _4869, fma(uintBitsToFloat(_4939.y), _4987, fma(uintBitsToFloat(_3917.y), _4761, _5340)))))));
+        precise float _8541 = fma(_8454, _4319, fma(_8085, uintBitsToFloat(_8215._m0[0].y), _8088));
+        _29 _8549 = _32(_42._m6[18u])._m0[14u];
+        precise float _8559 = _7577 * fma(uintBitsToFloat(_7170.z), _5224, fma(uintBitsToFloat(_7039.z), _4823, fma(uintBitsToFloat(_6866.z), _4965, fma(uintBitsToFloat(_6650.z), _4864, fma(uintBitsToFloat(_6458.z), _4869, fma(uintBitsToFloat(_4939.z), _4987, fma(uintBitsToFloat(_3917.z), _4761, _5432)))))));
+        precise float _8563 = _7380 + _948;
+        precise float _8571 = fma(_7366, _8498, -_8401);
+        precise float _8580 = _8494 * _8494;
+        precise float _8585 = fma(_8507, _4324, fma(_8182, uintBitsToFloat(_8302._m0[0].y), _8185));
+        precise float _8590 = fma(_8511, _4329, fma(_8245, uintBitsToFloat(_8348._m0[0].y), _8252));
+        precise float _8597 = _1428 * (-_8289);
+        precise float _8601 = _7577 * fma(uintBitsToFloat(_7170.w), _5224, fma(uintBitsToFloat(_7039.w), _4823, fma(uintBitsToFloat(_6866.w), _4965, fma(uintBitsToFloat(_6650.w), _4864, fma(uintBitsToFloat(_6458.w), _4869, fma(uintBitsToFloat(_4939.w), _4987, fma(uintBitsToFloat(_3917.w), _4761, _5436)))))));
+        int _3926 = _3847 * 16;
+        int _3931 = _3926 + floatBitsToInt(_2056);
+        uint _3941 = uint(_3931);
+        uint _3951 = _35(_42._m0)._m0[108u].x;
+        uint _3956 = _35(_42._m0)._m0[108u].y;
+        uint64_t _3966 = _10(((uint64_t(_3956) << 32u) | uint64_t(_3951)) + (uint64_t(((uint((int(_3928._m1) + floatBitsToInt(_2057)) + int(uint(_3931) < uint(_3926))) << 2u) | (_3941 >> 30u)) & 1023u) * 16ul))._m0;
+        uvec4 _3971 = uvec4Pointer(_3966 + uint64_t(_3941 & 1073741823u)).value;
+        int _5058 = _4861 * 16;
+        int _5063 = _5058 + floatBitsToInt(_2056);
+        uint _5230 = uint(_5063);
+        uint _5240 = _35(_42._m0)._m0[108u].x;
+        uint _5245 = _35(_42._m0)._m0[108u].y;
+        uint64_t _5255 = _10(((uint64_t(_5245) << 32u) | uint64_t(_5240)) + (uint64_t(((uint((int(_5060._m1) + floatBitsToInt(_2057)) + int(uint(_5063) < uint(_5058))) << 2u) | (_5230 >> 30u)) & 1023u) * 16ul))._m0;
+        uvec4 _5260 = uvec4Pointer(_5255 + uint64_t(_5230 & 1073741823u)).value;
+        int _5208 = _4402 * 16;
+        int _5213 = _5208 + floatBitsToInt(_2056);
+        uint _5501 = uint(_5213);
+        uint _5511 = _35(_42._m0)._m0[108u].x;
+        uint _5516 = _35(_42._m0)._m0[108u].y;
+        uint64_t _5526 = _10(((uint64_t(_5516) << 32u) | uint64_t(_5511)) + (uint64_t(((uint((int(_5210._m1) + floatBitsToInt(_2057)) + int(uint(_5213) < uint(_5208))) << 2u) | (_5501 >> 30u)) & 1023u) * 16ul))._m0;
+        uvec4 _5531 = uvec4Pointer(_5526 + uint64_t(_5501 & 1073741823u)).value;
+        int _6596 = _5604 * 16;
+        int _6601 = _6596 + floatBitsToInt(_2056);
+        uint _6898 = uint(_6601);
+        uint _6908 = _35(_42._m0)._m0[108u].x;
+        uint _6913 = _35(_42._m0)._m0[108u].y;
+        uint64_t _6923 = _10(((uint64_t(_6913) << 32u) | uint64_t(_6908)) + (uint64_t(((uint((int(_6598._m1) + floatBitsToInt(_2057)) + int(uint(_6601) < uint(_6596))) << 2u) | (_6898 >> 30u)) & 1023u) * 16ul))._m0;
+        uvec4 _6928 = uvec4Pointer(_6923 + uint64_t(_6898 & 1073741823u)).value;
+        int _6812 = _6502 * 16;
+        int _6817 = _6812 + floatBitsToInt(_2056);
+        uint _7062 = uint(_6817);
+        uint _7072 = _35(_42._m0)._m0[108u].x;
+        uint _7077 = _35(_42._m0)._m0[108u].y;
+        uint64_t _7087 = _10(((uint64_t(_7077) << 32u) | uint64_t(_7072)) + (uint64_t(((uint((int(_6814._m1) + floatBitsToInt(_2057)) + int(uint(_6817) < uint(_6812))) << 2u) | (_7062 >> 30u)) & 1023u) * 16ul))._m0;
+        uvec4 _7092 = uvec4Pointer(_7087 + uint64_t(_7062 & 1073741823u)).value;
+        int _7048 = _6127 * 16;
+        int _7053 = _7048 + floatBitsToInt(_2056);
+        uint _7218 = uint(_7053);
+        uint _7228 = _35(_42._m0)._m0[108u].x;
+        uint _7233 = _35(_42._m0)._m0[108u].y;
+        uint64_t _7243 = _10(((uint64_t(_7233) << 32u) | uint64_t(_7228)) + (uint64_t(((uint((int(_7050._m1) + floatBitsToInt(_2057)) + int(uint(_7053) < uint(_7048))) << 2u) | (_7218 >> 30u)) & 1023u) * 16ul))._m0;
+        uvec4 _7248 = uvec4Pointer(_7243 + uint64_t(_7218 & 1073741823u)).value;
+        int _6995 = _6673 * 16;
+        int _7000 = _6995 + floatBitsToInt(_2056);
+        uint _7179 = uint(_7000);
+        uint _7189 = _35(_42._m0)._m0[108u].x;
+        uint _7194 = _35(_42._m0)._m0[108u].y;
+        uint64_t _7204 = _10(((uint64_t(_7194) << 32u) | uint64_t(_7189)) + (uint64_t(((uint((int(_6997._m1) + floatBitsToInt(_2057)) + int(uint(_7000) < uint(_6995))) << 2u) | (_7179 >> 30u)) & 1023u) * 16ul))._m0;
+        uvec4 _7209 = uvec4Pointer(_7204 + uint64_t(_7179 & 1073741823u)).value;
+        precise float _8605 = _7577 * fma(uintBitsToFloat(_7248.y), _5224, fma(uintBitsToFloat(_7209.y), _4823, fma(uintBitsToFloat(_7092.y), _4965, fma(uintBitsToFloat(_6928.y), _4864, fma(uintBitsToFloat(_5531.y), _4869, fma(uintBitsToFloat(_5260.y), _4987, fma(uintBitsToFloat(_3971.y), _4761, _5285)))))));
+        precise float _8619 = _7577 * fma(uintBitsToFloat(_6241.y), _5224, fma(uintBitsToFloat(_6077.y), _4823, fma(uintBitsToFloat(_4591.y), _4965, fma(uintBitsToFloat(_4500.y), _4864, fma(uintBitsToFloat(_5372.y), _4869, fma(uintBitsToFloat(_5049.y), _4987, fma(uintBitsToFloat(_3824.y), _4761, _5078)))))));
+        precise float _8622 = fma(uintBitsToFloat(_6803.y), _7760, _7999) * 0.2820948064327239990234375;
+        precise float _8632 = fma(_8559, _4319, fma(_8322, uintBitsToFloat(_8429._m0[0].y), _8325));
+        precise float _8640 = fma(_7366, _8563, -_7380);
+        precise float _8657 = (-_8597) + _952;
+        precise float _8667 = fma(_8601, _4324, fma(_8249, uintBitsToFloat(_8357._m0[0].y), _8255));
+        precise float _8672 = fma(_8605, _4319, fma(_8387, uintBitsToFloat(_8474._m0[0].y), _8394));
+        precise float _8676 = _8541 * _8541;
+        _29 _8679 = _32(_42._m6[18u])._m0[14u];
+        precise float _8689 = _7577 * fma(uintBitsToFloat(_7248.x), _5224, fma(uintBitsToFloat(_7209.x), _4823, fma(uintBitsToFloat(_7092.x), _4965, fma(uintBitsToFloat(_6928.x), _4864, fma(uintBitsToFloat(_5531.x), _4869, fma(uintBitsToFloat(_5260.x), _4987, fma(uintBitsToFloat(_3971.x), _4761, _5228)))))));
+        precise float _8693 = _7577 * fma(uintBitsToFloat(_7248.z), _5224, fma(uintBitsToFloat(_7209.z), _4823, fma(uintBitsToFloat(_7092.z), _4965, fma(uintBitsToFloat(_6928.z), _4864, fma(uintBitsToFloat(_5531.z), _4869, fma(uintBitsToFloat(_5260.z), _4987, fma(uintBitsToFloat(_3971.z), _4761, _5289)))))));
+        precise float _8710 = (-_7387) + _952;
+        precise float _8720 = fma(_7366, _8657, _8597);
+        precise float _8734 = _7376 * _7376;
+        precise float _8739 = fma(_8689, _4329, fma(_8468, uintBitsToFloat(_8549._m0[0].y), _8471));
+        precise float _8744 = fma(_8693, _4324, fma(_8619, uintBitsToFloat(_8679._m0[0].y), _8622));
+        precise float _8753 = _7577 * fma(uintBitsToFloat(_6158.x), _5224, fma(uintBitsToFloat(_5970.x), _4823, fma(uintBitsToFloat(_5907.x), _4965, fma(uintBitsToFloat(_5589.x), _4864, fma(uintBitsToFloat(_5321.x), _4869, fma(uintBitsToFloat(_4147.x), _4987, fma(uintBitsToFloat(_3878.x), _4761, _4907)))))));
+        precise float _8756 = fma(uintBitsToFloat(_6803.x), _7772, fma(uintBitsToFloat(_6587.x), _7764, fma(uintBitsToFloat(_2768.x), _7760, _7768))) * 0.2820948064327239990234375;
+        precise float _8760 = _7577 * fma(uintBitsToFloat(_7248.w), _5224, fma(uintBitsToFloat(_7209.w), _4823, fma(uintBitsToFloat(_7092.w), _4965, fma(uintBitsToFloat(_6928.w), _4864, fma(uintBitsToFloat(_5531.w), _4869, fma(uintBitsToFloat(_5260.w), _4987, fma(uintBitsToFloat(_3971.w), _4761, _5332)))))));
+        precise float _8780 = fma(_7366, _8710, _7387);
+        _29 _8798 = _32(_42._m6[18u])._m0[14u];
+        precise float _8809 = fma(_8760, _4329, fma(_8391, uintBitsToFloat(_8483._m0[0].y), _8397));
+        precise float _8813 = _8590 * _8590;
+        precise float _8817 = _7577 * fma(uintBitsToFloat(_6158.y), _5224, fma(uintBitsToFloat(_5970.y), _4823, fma(uintBitsToFloat(_5907.y), _4965, fma(uintBitsToFloat(_5589.y), _4864, fma(uintBitsToFloat(_5321.y), _4869, fma(uintBitsToFloat(_4147.y), _4987, fma(uintBitsToFloat(_3878.y), _4761, _4757)))))));
+        precise float _8820 = fma(uintBitsToFloat(_6803.y), _7772, fma(uintBitsToFloat(_6587.y), _7764, fma(uintBitsToFloat(_2768.y), _7760, _7863))) * 0.2820948064327239990234375;
+        precise float _8844 = _8585 * _8585;
+        _29 _8852 = _32(_42._m6[18u])._m0[14u];
+        precise float _8872 = _7577 * fma(uintBitsToFloat(_6158.z), _5224, fma(uintBitsToFloat(_5970.z), _4823, fma(uintBitsToFloat(_5907.z), _4965, fma(uintBitsToFloat(_5589.z), _4864, fma(uintBitsToFloat(_5321.z), _4869, fma(uintBitsToFloat(_4147.z), _4987, fma(uintBitsToFloat(_3878.z), _4761, _5145)))))));
+        precise float _8875 = fma(uintBitsToFloat(_6803.z), _7772, fma(uintBitsToFloat(_6587.z), _7764, fma(uintBitsToFloat(_2768.z), _7760, _7917))) * 0.2820948064327239990234375;
+        precise float _8902 = _7577 * fma(uintBitsToFloat(_7131.z), _5224, fma(uintBitsToFloat(_6986.z), _4823, fma(uintBitsToFloat(_6709.z), _4965, fma(uintBitsToFloat(_5739.z), _4864, fma(uintBitsToFloat(_6399.z), _4869, fma(uintBitsToFloat(_5199.z), _4987, fma(uintBitsToFloat(_4108.z), _4761, _5013)))))));
+        _29 _8905 = _32(_42._m6[18u])._m0[14u];
+        precise float _8920 = _7577 * fma(uintBitsToFloat(_7131.x), _5224, fma(uintBitsToFloat(_6986.x), _4823, fma(uintBitsToFloat(_6709.x), _4965, fma(uintBitsToFloat(_5739.x), _4864, fma(uintBitsToFloat(_6399.x), _4869, fma(uintBitsToFloat(_5199.x), _4987, fma(uintBitsToFloat(_4108.x), _4761, _4991)))))));
+        float _8936 = inversesqrt(fma(_8720, _8720, fma(_8571, _8571, _8580)));
+        precise float _8956 = (-_1428) + (-_961);
+        precise float _8969 = _963 * 0.63300001621246337890625;
+        precise float _8976 = _7577 * fma(uintBitsToFloat(_7131.y), _5224, fma(uintBitsToFloat(_6986.y), _4823, fma(uintBitsToFloat(_6709.y), _4965, fma(uintBitsToFloat(_5739.y), _4864, fma(uintBitsToFloat(_6399.y), _4869, fma(uintBitsToFloat(_5199.y), _4987, fma(uintBitsToFloat(_4108.y), _4761, _4995)))))));
+        precise float _8981 = _7404 * 0.20000000298023223876953125;
+        float _8988 = (!_1343) ? _963 : _8969;
+        precise float _8992 = fma(_8920, _4319, fma(_8753, uintBitsToFloat(_8798._m0[0].y), _8756)) * 0.2820949852466583251953125;
+        float _9000 = inversesqrt(fma(_8780, _8780, fma(_8640, _8640, _8734)));
+        float _9003 = (!_1343) ? _961 : fma(_8956, 0.3670000135898590087890625, _961);
+        _29 _9005 = _32(_42._m6[17u])._m0[0u];
+        precise float _9010 = _8988 * uintBitsToFloat(_9005._m0[1].y);
+        precise float _9017 = fma(_8976, _4324, fma(_8817, uintBitsToFloat(_8852._m0[0].y), _8820)) * 0.2820949852466583251953125;
+        precise float _9020 = fma(_8902, _4329, fma(_8872, uintBitsToFloat(_8905._m0[0].y), _8875)) * 0.2820949852466583251953125;
+        _29 _9026 = _32(_42._m6[17u])._m0[0u];
+        precise float _9031 = _8988 * uintBitsToFloat(_9026._m0[0].y);
+        _29 _9035 = _32(_42._m6[17u])._m0[0u];
+        precise float _9040 = _8988 * uintBitsToFloat(_9035._m0[2].y);
+        float _9043 = spvNMax(sqrt(fma(_8632, _8632, fma(_8672, _8672, _8676))), 9.9999997473787516355514526367188e-06);
+        _29 _9046 = _32(_42._m6[17u])._m0[0u];
+        _29 _9055 = _32(_42._m6[17u])._m0[0u];
+        _29 _9064 = _32(_42._m6[17u])._m0[0u];
+        precise float _9073 = 1.0 / spvNMax(_8992, 9.9999997473787516355514526367188e-06);
+        precise float _9082 = 1.0 / _9043;
+        precise float _9086 = ((!((_1419 >= 0.0) || isnan(_1419))) ? 1.0 : (-1.0)) * _8981;
+        float _160 = _8981;
+        if (!_1343)
+        {
+            precise float _9094 = _963 * (-0.18350000679492950439453125);
+            _160 = _9094;
+        }
+        float _161 = _160;
+        if (_1343)
+        {
+            precise float _9102 = _963 * (-0.3670000135898590087890625);
+            _161 = _9102;
+        }
+        float _9106 = spvNMax(sqrt(fma(_8667, _8667, fma(_8744, _8744, _8844))), 9.9999997473787516355514526367188e-06);
+        precise float _9113 = _1432 + (-_962);
+        _29 _9116 = _32(_42._m6[17u])._m0[0u];
+        precise float _9121 = _963 * uintBitsToFloat(_9116._m0[0].y);
+        precise float _9124 = 1.0 / spvNMax(_9017, 9.9999997473787516355514526367188e-06);
+        precise float _9131 = 1.0 / spvNMax(_9020, 9.9999997473787516355514526367188e-06);
+        _29 _9134 = _32(_42._m6[17u])._m0[0u];
+        precise float _9139 = _963 * uintBitsToFloat(_9134._m0[1].y);
+        float _9142 = spvNMax(sqrt(fma(_8739, _8739, fma(_8809, _8809, _8813))), 9.9999997473787516355514526367188e-06);
+        _29 _9149 = _32(_42._m6[17u])._m0[0u];
+        precise float _9159 = _963 + _161;
+        _29 _9162 = _32(_42._m6[17u])._m0[0u];
+        precise float _9167 = _963 * uintBitsToFloat(_9162._m0[2].y);
+        precise float _9170 = 1.0 / _9106;
+        _29 _9173 = _32(_42._m6[17u])._m0[0u];
+        precise float _9183 = _961 + _156;
+        _29 _9186 = _32(_42._m6[17u])._m0[0u];
+        precise float _9195 = _8541 * 0.5;
+        float _9203 = (!_1343) ? _962 : fma(_9113, 0.3670000135898590087890625, _962);
+        precise float _9205 = 1.0 / _9142;
+        int _162 = _1461 + 2;
+        if (_1343)
+        {
+            _162 = _1461;
+        }
+        float _9230 = spvNMax(fma(spvNClamp(_1324, 0.0, 1.0), -2.0, 1.0), _964);
+        _29 _9233 = _32(_42._m6[17u])._m0[0u];
+        _29 _9242 = _32(_42._m6[17u])._m0[0u];
+        _29 _9252 = _32(_42._m6[17u])._m0[0u];
+        precise float _9261 = _8585 * 0.5;
+        int _9263 = _162 + 1;
+        _29 _9278 = _32(_42._m6[17u])._m0[0u];
+        precise float _9283 = _9159 * uintBitsToFloat(_9278._m0[0].y);
+        _29 _9287 = _32(_42._m6[17u])._m0[0u];
+        precise float _9292 = _9159 * uintBitsToFloat(_9287._m0[1].y);
+        _29 _9295 = _32(_42._m6[17u])._m0[0u];
+        precise float _9300 = _9159 * uintBitsToFloat(_9295._m0[2].y);
+        precise float _9303 = _8590 * 0.5;
+        float _163 = _9230;
+        if (!_1343)
+        {
+            precise float _9310 = _9230 + fma(_9230, -0.800000011920928955078125, 0.800000011920928955078125);
+            _163 = _9310;
+        }
+        _29 _9321 = _32(_42._m6[17u])._m0[0u];
+        precise float _9331 = _962 + _159;
+        _29 _9352 = _32(_42._m6[17u])._m0[0u];
+        _29 _9364 = _32(_42._m6[17u])._m0[0u];
+        _29 _9373 = _32(_42._m6[17u])._m0[0u];
+        int _9381 = _162 + 2;
+        _29 _9391 = _32(_42._m6[17u])._m0[0u];
+        int _9399 = (floatBitsToInt(uintBitsToFloat(gl_SubgroupInvocationID)) & 31) & 1;
+        _29 _9401 = _32(_42._m6[17u])._m0[0u];
+        int _9413 = (int(uint(_9263) >> 5u) * 2688) + ((_9263 << 2) & 124);
+        precise float _9430 = ((!_1459) ? _964 : 1.0) * _965;
+        precise float _9434 = _965 * _163;
+        _29 _9438 = _32(_42._m6[17u])._m0[0u];
+        precise float _9443 = _4185 * uintBitsToFloat(_9438._m0[3].y);
+        int _9446 = (_9399 * 5) + _1461;
+        precise float _9456 = _9043 * 0.1628679931163787841796875;
+        precise float _9463 = _9456 * _9073;
+        precise float _9469 = _9106 * 0.1628679931163787841796875;
+        _29 _9473 = _32(_42._m6[17u])._m0[1u];
+        precise float _9478 = _4185 * uintBitsToFloat(_9473._m0[2].y);
+        _29 _9481 = _32(_42._m6[17u])._m0[0u];
+        _29 _9491 = _32(_42._m6[17u])._m0[1u];
+        precise float _9510 = fma(spvNClamp(_9463, 0.0, 1.0), 2.0, 1.0);
+        int _9514 = (int(uint(_9381) >> 5u) * 2688) + ((_9381 << 2) & 124);
+        _29 _9516 = _32(_42._m6[17u])._m0[1u];
+        precise float _9521 = _4185 * uintBitsToFloat(_9516._m0[0].y);
+        _29 _9524 = _32(_42._m6[17u])._m0[0u];
+        _29 _9534 = _32(_42._m6[17u])._m0[1u];
+        precise float _9546 = _9510 * log2(abs(spvNClamp(fma(_9082, _9195, 0.5), 0.0, 1.0)));
+        precise float _9551 = _9510 * log2(abs(spvNClamp(fma(-_9082, _9195, 0.5), 0.0, 1.0)));
+        _29 _9554 = _32(_42._m6[17u])._m0[1u];
+        _29 _9564 = _32(_42._m6[17u])._m0[0u];
+        precise float _9569 = fma(_4193, uintBitsToFloat(_9524._m0[3].z), fma(_4170, uintBitsToFloat(_9481._m0[3].x), _9443)) + uintBitsToFloat(_9564._m0[3].w);
+        _29 _9573 = _32(_42._m6[17u])._m0[1u];
+        precise float _9578 = fma(_4193, uintBitsToFloat(_9534._m0[2].z), fma(_4170, uintBitsToFloat(_9491._m0[2].x), _9478)) + uintBitsToFloat(_9573._m0[2].w);
+        precise float _9582 = _9469 * _9124;
+        precise float _9588 = _9142 * 0.1628679931163787841796875;
+        int _9592 = (int(uint(_9446) >> 5u) * 2688) + ((_9446 << 2) & 124);
+        _29 _9594 = _32(_42._m6[17u])._m0[1u];
+        _29 _9605 = _32(_42._m6[17u])._m0[192u];
+        precise float _9614 = fma(spvNClamp(_9582, 0.0, 1.0), 2.0, 1.0);
+        precise float _9618 = _9588 * _9131;
+        _29 _9624 = _32(_42._m6[17u])._m0[1u];
+        precise float _9629 = fma(_4193, uintBitsToFloat(_9594._m0[0].z), fma(_4170, uintBitsToFloat(_9554._m0[0].x), _9521)) + uintBitsToFloat(_9624._m0[0].w);
+        _29 _9638 = _32(_42._m6[17u])._m0[1u];
+        precise float _9643 = _4185 * uintBitsToFloat(_9638._m0[1].y);
+        precise float _9646 = fma(spvNClamp(_9618, 0.0, 1.0), 2.0, 1.0);
+        _29 _9650 = _32(_42._m6[17u])._m0[192u];
+        precise float _9660 = _8992 + _9456;
+        _29 _9663 = _32(_42._m6[17u])._m0[1u];
+        precise float _9673 = _9646 * log2(abs(spvNClamp(fma(_9205, _9303, 0.5), 0.0, 1.0)));
+        gl_MeshVerticesEXT[min(uint(_9446), 95u)].gl_Position.x = uintBitsToFloat(floatBitsToUint(fma(_9578, uintBitsToFloat(_9605._m0[3].x), _9569)));
+        precise float _9688 = _9020 + _9588;
+        gl_MeshVerticesEXT[min(uint(_9446), 95u)].gl_Position.y = uintBitsToFloat(floatBitsToUint(fma(_9578, uintBitsToFloat(_9650._m0[3].y), _9629)));
+        _29 _9704 = _32(_42._m6[17u])._m0[1u];
+        precise float _9714 = _9614 * log2(abs(spvNClamp(fma(_9170, _9261, 0.5), 0.0, 1.0)));
+        precise float _9717 = 1.0 / _9660;
+        _29 _9721 = _32(_42._m6[17u])._m0[1u];
+        precise float _9726 = fma(_4193, uintBitsToFloat(_9704._m0[1].z), fma(_4170, uintBitsToFloat(_9663._m0[1].x), _9643)) + uintBitsToFloat(_9721._m0[1].w);
+        precise float _9730 = _9614 * log2(abs(spvNClamp(fma(-_9170, _9261, 0.5), 0.0, 1.0)));
+        precise float _9737 = _9017 + _9469;
+        precise float _9741 = _9646 * log2(abs(spvNClamp(fma(-_9205, _9303, 0.5), 0.0, 1.0)));
+        precise float _9744 = 1.0 / _9688;
+        gl_MeshVerticesEXT[min(uint(_9446), 95u)].gl_Position.z = uintBitsToFloat(floatBitsToUint(_9726));
+        precise float _9757 = _9660 * 2.0;
+        precise float _9761 = _9757 * exp2(_9546);
+        precise float _9768 = _8992 + (-_9456);
+        precise float _9771 = _9660 * 2.0;
+        precise float _9775 = _9771 * exp2(_9551);
+        precise float _9782 = _8494 * _8936;
+        precise float _9786 = _8571 * _8936;
+        precise float _9790 = _8720 * _8936;
+        float _164 = _9782;
+        if (!_1343)
+        {
+            precise float _9797 = _7376 * _9000;
+            _164 = _9797;
+        }
+        float _165 = _9786;
+        if (!_1343)
+        {
+            precise float _9808 = _8640 * _9000;
+            _165 = _9808;
+        }
+        float _166 = _9790;
+        if (!_1343)
+        {
+            precise float _9816 = _8780 * _9000;
+            _166 = _9816;
+        }
+        precise float _9824 = _8992 + (-_9761);
+        precise float _9828 = _9768 * _9717;
+        float _9831 = spvNClamp(_9828, 0.0, 1.0);
+        precise float _9834 = 1.0 / _9737;
+        precise float _9841 = _8992 + (-_9775);
+        precise float _9848 = _9020 + (-_9588);
+        precise float _9851 = _9688 * 2.0;
+        precise float _9855 = _9851 * exp2(_9673);
+        gl_MeshVerticesEXT[min(uint(_9446), 95u)].gl_Position.w = uintBitsToFloat(floatBitsToUint(_9578));
+        precise float _9873 = fma(_9086, _164, _4189);
+        precise float _9878 = fma(_9086, _165, fma(-_1362, _151, _4164));
+        precise float _9886 = fma(_9086, -_165, fma(_1362, _151, _4164));
+        precise float _9894 = fma(_9086, -_164, _4189);
+        precise float _9899 = fma(_9086, _166, fma(_1355, _151, _4197));
+        precise float _9904 = fma(_9831, _9841, _9775);
+        precise float _9908 = _9848 * _9744;
+        float _9911 = spvNClamp(_9908, 0.0, 1.0);
+        precise float _9919 = fma(_9086, -_166, fma(-_1355, _151, _4197));
+        precise float _9924 = fma(_9831, _9824, _9761);
+        precise float _9931 = _9020 + (-_9855);
+        precise float _9938 = _9017 + (-_9469);
+        precise float _9941 = _9737 * 2.0;
+        precise float _9945 = _9941 * exp2(_9714);
+        int _9949 = _959 & 65535;
+        precise float _9953 = fma(_9911, _9931, _9855);
+        precise float _9956 = _9737 * 2.0;
+        precise float _9960 = _9956 * exp2(_9730);
+        _29 _9963 = _32(_42._m6[17u])._m0[0u];
+        precise float _9968 = _9873 * uintBitsToFloat(_9963._m0[3].y);
+        _29 _9971 = _32(_42._m6[17u])._m0[1u];
+        precise float _9976 = _9873 * uintBitsToFloat(_9971._m0[2].y);
+        _29 _9979 = _32(_42._m6[17u])._m0[1u];
+        precise float _9984 = _9873 * uintBitsToFloat(_9979._m0[0].y);
+        precise float _9988 = _9938 * _9834;
+        float _9991 = spvNClamp(_9988, 0.0, 1.0);
+        precise float _9994 = _9688 * 2.0;
+        precise float _9998 = _9994 * exp2(_9741);
+        precise float _10005 = _9017 + (-_9945);
+        _79[min(uint(_9446), 95u)].x = uintBitsToFloat(floatBitsToUint(_4170));
+        _29 _10018 = _32(_42._m6[17u])._m0[0u];
+        _29 _10027 = _32(_42._m6[17u])._m0[1u];
+        precise float _10040 = _9017 + (-_9960);
+        _79[min(uint(_9446), 95u)].y = uintBitsToFloat(floatBitsToUint(_4185));
+        _29 _10053 = _32(_42._m6[17u])._m0[1u];
+        precise float _10066 = _9020 + (-_9998);
+        precise float _10071 = fma(_9991, _10005, _9945);
+        _79[min(uint(_9446), 95u)].z = uintBitsToFloat(floatBitsToUint(_4193));
+        _29 _10084 = _32(_42._m6[17u])._m0[1u];
+        precise float _10089 = _9873 * uintBitsToFloat(_10084._m0[1].y);
+        _29 _10092 = _32(_42._m6[17u])._m0[0u];
+        _29 _10101 = _32(_42._m6[17u])._m0[1u];
+        _78[min(uint(_9446), 95u)].x = uintBitsToFloat(floatBitsToUint(fma(_962, uintBitsToFloat(_9321._m0[0].z), fma(_961, uintBitsToFloat(_9149._m0[0].x), _9121))));
+        precise float _10122 = fma(_9991, _10040, _9960);
+        _29 _10125 = _32(_42._m6[17u])._m0[1u];
+        _78[min(uint(_9446), 95u)].y = uintBitsToFloat(floatBitsToUint(fma(_962, uintBitsToFloat(_9391._m0[1].z), fma(_961, uintBitsToFloat(_9173._m0[1].x), _9139))));
+        precise float _10146 = fma(_9911, _10066, _9998);
+        _29 _10149 = _32(_42._m6[17u])._m0[1u];
+        _78[min(uint(_9446), 95u)].z = uintBitsToFloat(floatBitsToUint(fma(_962, uintBitsToFloat(_9401._m0[2].z), fma(_961, uintBitsToFloat(_9186._m0[2].x), _9167))));
+        _29 _10169 = _32(_42._m6[17u])._m0[0u];
+        precise float _10174 = fma(_9899, uintBitsToFloat(_10092._m0[3].z), fma(_9878, uintBitsToFloat(_10018._m0[3].x), _9968)) + uintBitsToFloat(_10169._m0[3].w);
+        _81[min(uint(_9446), 95u)].x = uintBitsToFloat(floatBitsToUint(_9924));
+        _29 _10187 = _32(_42._m6[17u])._m0[1u];
+        precise float _10192 = fma(_9899, uintBitsToFloat(_10101._m0[2].z), fma(_9878, uintBitsToFloat(_10027._m0[2].x), _9976)) + uintBitsToFloat(_10187._m0[2].w);
+        _29 _10195 = _32(_42._m6[17u])._m0[1u];
+        precise float _10200 = fma(_9899, uintBitsToFloat(_10125._m0[0].z), fma(_9878, uintBitsToFloat(_10053._m0[0].x), _9984)) + uintBitsToFloat(_10195._m0[0].w);
+        _81[min(uint(_9446), 95u)].y = uintBitsToFloat(floatBitsToUint(_10071));
+        _29 _10213 = _32(_42._m6[17u])._m0[1u];
+        _81[min(uint(_9446), 95u)].z = uintBitsToFloat(floatBitsToUint(_9953));
+        _29 _10237 = _32(_42._m6[17u])._m0[192u];
+        _82[min(uint(_9446), 95u)].x = uintBitsToFloat(floatBitsToUint(_9904));
+        _29 _10256 = _32(_42._m6[17u])._m0[192u];
+        _82[min(uint(_9446), 95u)].y = uintBitsToFloat(floatBitsToUint(_10122));
+        _29 _10275 = _32(_42._m6[17u])._m0[1u];
+        precise float _10280 = fma(_9899, uintBitsToFloat(_10213._m0[1].z), fma(_9878, uintBitsToFloat(_10149._m0[1].x), _10089)) + uintBitsToFloat(_10275._m0[1].w);
+        _82[min(uint(_9446), 95u)].z = uintBitsToFloat(floatBitsToUint(_10146));
+        _80[min(uint(_9446), 95u)].x = uintBitsToFloat(1056964608u);
+        _80[min(uint(_9446), 95u)].y = uintBitsToFloat(uint(_1459 ? 0 : 1065353216));
+        _80[min(uint(_9446), 95u)].z = uintBitsToFloat(uint(_966));
+        _77[min(uint(_9446), 95u)].x = uintBitsToFloat(floatBitsToUint(spvNMax(_9430, 0.4000000059604644775390625)));
+        _76[min(uint(_9446), 95u)].x = uintBitsToFloat(uint(_9949));
+        gl_MeshVerticesEXT[min(uint(_9263), 95u)].gl_Position.x = uintBitsToFloat(floatBitsToUint(fma(_10192, uintBitsToFloat(_10237._m0[3].x), _10174)));
+        gl_MeshVerticesEXT[min(uint(_9263), 95u)].gl_Position.y = uintBitsToFloat(floatBitsToUint(fma(_10192, uintBitsToFloat(_10256._m0[3].y), _10200)));
+        gl_MeshVerticesEXT[min(uint(_9263), 95u)].gl_Position.z = uintBitsToFloat(floatBitsToUint(_10280));
+        gl_MeshVerticesEXT[min(uint(_9263), 95u)].gl_Position.w = uintBitsToFloat(floatBitsToUint(_10192));
+        _29 _10373 = _32(_42._m6[17u])._m0[1u];
+        precise float _10378 = _9894 * uintBitsToFloat(_10373._m0[0].y);
+        _29 _10381 = _32(_42._m6[17u])._m0[1u];
+        precise float _10386 = _9894 * uintBitsToFloat(_10381._m0[2].y);
+        _79[min(uint(_9263), 95u)].x = uintBitsToFloat(floatBitsToUint(_9878));
+        int _10399 = (!_1343) ? 1051394572 : 1059766403;
+        _29 _10401 = _32(_42._m6[17u])._m0[0u];
+        precise float _10406 = _9894 * uintBitsToFloat(_10401._m0[3].y);
+        _29 _10409 = _32(_42._m6[17u])._m0[1u];
+        _79[min(uint(_9263), 95u)].y = uintBitsToFloat(floatBitsToUint(_9873));
+        _29 _10426 = _32(_42._m6[17u])._m0[1u];
+        _29 _10435 = _32(_42._m6[17u])._m0[0u];
+        _29 _10444 = _32(_42._m6[17u])._m0[1u];
+        precise float _10449 = _9894 * uintBitsToFloat(_10444._m0[1].y);
+        _79[min(uint(_9263), 95u)].z = uintBitsToFloat(floatBitsToUint(_9899));
+        _29 _10460 = _32(_42._m6[17u])._m0[1u];
+        _29 _10469 = _32(_42._m6[17u])._m0[0u];
+        _78[min(uint(_9263), 95u)].x = uintBitsToFloat(floatBitsToUint(fma(_9203, uintBitsToFloat(_9233._m0[0].z), fma(_9003, uintBitsToFloat(_9055._m0[0].x), _9031))));
+        _29 _10486 = _32(_42._m6[17u])._m0[1u];
+        _29 _10495 = _32(_42._m6[17u])._m0[1u];
+        _78[min(uint(_9263), 95u)].y = uintBitsToFloat(floatBitsToUint(fma(_9203, uintBitsToFloat(_9242._m0[1].z), fma(_9003, uintBitsToFloat(_9046._m0[1].x), _9010))));
+        _78[min(uint(_9263), 95u)].z = uintBitsToFloat(floatBitsToUint(fma(_9203, uintBitsToFloat(_9252._m0[2].z), fma(_9003, uintBitsToFloat(_9064._m0[2].x), _9040))));
+        _29 _10522 = _32(_42._m6[17u])._m0[0u];
+        precise float _10527 = fma(_9919, uintBitsToFloat(_10469._m0[3].z), fma(_9886, uintBitsToFloat(_10435._m0[3].x), _10406)) + uintBitsToFloat(_10522._m0[3].w);
+        _29 _10530 = _32(_42._m6[17u])._m0[1u];
+        precise float _10535 = fma(_9919, uintBitsToFloat(_10460._m0[2].z), fma(_9886, uintBitsToFloat(_10409._m0[2].x), _10386)) + uintBitsToFloat(_10530._m0[2].w);
+        _81[min(uint(_9263), 95u)].x = uintBitsToFloat(floatBitsToUint(_9924));
+        _29 _10546 = _32(_42._m6[17u])._m0[1u];
+        precise float _10551 = fma(_9919, uintBitsToFloat(_10486._m0[0].z), fma(_9886, uintBitsToFloat(_10426._m0[0].x), _10378)) + uintBitsToFloat(_10546._m0[0].w);
+        _81[min(uint(_9263), 95u)].y = uintBitsToFloat(floatBitsToUint(_10071));
+        _29 _10562 = _32(_42._m6[17u])._m0[1u];
+        float _10571 = spvNMax(_9434, 0.4000000059604644775390625);
+        _81[min(uint(_9263), 95u)].z = uintBitsToFloat(floatBitsToUint(_9953));
+        _29 _10582 = _32(_42._m6[17u])._m0[192u];
+        _82[min(uint(_9263), 95u)].x = uintBitsToFloat(floatBitsToUint(_9904));
+        _29 _10599 = _32(_42._m6[17u])._m0[192u];
+        _82[min(uint(_9263), 95u)].y = uintBitsToFloat(floatBitsToUint(_10122));
+        _29 _10616 = _32(_42._m6[17u])._m0[1u];
+        precise float _10621 = fma(_9919, uintBitsToFloat(_10562._m0[1].z), fma(_9886, uintBitsToFloat(_10495._m0[1].x), _10449)) + uintBitsToFloat(_10616._m0[1].w);
+        _82[min(uint(_9263), 95u)].z = uintBitsToFloat(floatBitsToUint(_10146));
+        _80[min(uint(_9263), 95u)].x = uintBitsToFloat(uint(_1343 ? 0 : 1041328242));
+        _80[min(uint(_9263), 95u)].y = uintBitsToFloat(uint(_10399));
+        _80[min(uint(_9263), 95u)].z = uintBitsToFloat(uint(_966));
+        _77[min(uint(_9263), 95u)].x = uintBitsToFloat(floatBitsToUint(_10571));
+        _29 _10664 = _32(_42._m6[17u])._m0[0u];
+        _76[min(uint(_9263), 95u)].x = uintBitsToFloat(uint(_9949));
+        _29 _10681 = _32(_42._m6[17u])._m0[0u];
+        gl_MeshVerticesEXT[min(uint(_9381), 95u)].gl_Position.x = uintBitsToFloat(floatBitsToUint(fma(_10535, uintBitsToFloat(_10582._m0[3].x), _10527)));
+        _29 _10697 = _32(_42._m6[17u])._m0[0u];
+        gl_MeshVerticesEXT[min(uint(_9381), 95u)].gl_Position.y = uintBitsToFloat(floatBitsToUint(fma(_10535, uintBitsToFloat(_10599._m0[3].y), _10551)));
+        gl_MeshVerticesEXT[min(uint(_9381), 95u)].gl_Position.z = uintBitsToFloat(floatBitsToUint(_10621));
+        gl_MeshVerticesEXT[min(uint(_9381), 95u)].gl_Position.w = uintBitsToFloat(floatBitsToUint(_10535));
+        _79[min(uint(_9381), 95u)].x = uintBitsToFloat(floatBitsToUint(_9886));
+        _79[min(uint(_9381), 95u)].y = uintBitsToFloat(floatBitsToUint(_9894));
+        _79[min(uint(_9381), 95u)].z = uintBitsToFloat(floatBitsToUint(_9919));
+        int _10755 = (_9399 << 1) + (_1461 + 1);
+        _78[min(uint(_9381), 95u)].x = uintBitsToFloat(floatBitsToUint(fma(_9331, uintBitsToFloat(_10664._m0[0].z), fma(_9183, uintBitsToFloat(_9352._m0[0].x), _9283))));
+        int _10765 = (_1392 << 2) + _9399;
+        _78[min(uint(_9381), 95u)].y = uintBitsToFloat(floatBitsToUint(fma(_9331, uintBitsToFloat(_10681._m0[1].z), fma(_9183, uintBitsToFloat(_9364._m0[1].x), _9292))));
+        _78[min(uint(_9381), 95u)].z = uintBitsToFloat(floatBitsToUint(fma(_9331, uintBitsToFloat(_10697._m0[2].z), fma(_9183, uintBitsToFloat(_9373._m0[2].x), _9300))));
+        _81[min(uint(_9381), 95u)].x = uintBitsToFloat(floatBitsToUint(_9924));
+        _81[min(uint(_9381), 95u)].y = uintBitsToFloat(floatBitsToUint(_10071));
+        _81[min(uint(_9381), 95u)].z = uintBitsToFloat(floatBitsToUint(_9953));
+        _82[min(uint(_9381), 95u)].x = uintBitsToFloat(floatBitsToUint(_9904));
+        int _10821 = (_10765 << 1) + _10765;
+        _82[min(uint(_9381), 95u)].y = uintBitsToFloat(floatBitsToUint(_10122));
+        _82[min(uint(_9381), 95u)].z = uintBitsToFloat(floatBitsToUint(_10146));
+        int _10839 = _10755 & 255;
+        _80[min(uint(_9381), 95u)].x = uintBitsToFloat(uint(_1343 ? 1065353216 : 1062970852));
+        int _10848 = (_10755 + 1) & 255;
+        _80[min(uint(_9381), 95u)].y = uintBitsToFloat(uint(_10399));
+        _80[min(uint(_9381), 95u)].z = uintBitsToFloat(uint(_966));
+        _77[min(uint(_9381), 95u)].x = uintBitsToFloat(floatBitsToUint(_10571));
+        _76[min(uint(_9381), 95u)].x = uintBitsToFloat(uint(_9949));
+        _59[min(uint(_10821 + 4), 195u)] = uint(((_9399 + _1461) & 255) & 255);
+        _59[min(uint(_10821 + 5), 195u)] = uint(_10839 & 255);
+        _59[min(uint(_10821 + 6), 195u)] = uint(_10848 & 255);
+        _59[min(uint(_10821 + 10), 195u)] = uint(_10839 & 255);
+        _59[min(uint(_10821 + 11), 195u)] = uint((((_9399 + 4) + _1461) & 255) & 255);
+        _59[min(uint(_10821 + 12), 195u)] = uint(_10848 & 255);
+    }
+    barrier();
+    uint _10924 = min(_64[0u], 64u);
+    for (uint _10932 = gl_LocalInvocationID.x; _10932 < 64u; _10932 += 32u)
+    {
+        uint _10935 = (_10932 * 3u) + 4u;
+        gl_PrimitiveTriangleIndicesEXT[_10932] = uvec3(min(_59[_10935 + 0u], 95u), min(_59[_10935 + 1u], 95u), min(_59[_10935 + 2u], 95u));
+        gl_MeshPrimitivesEXT[_10932].gl_CullPrimitiveEXT = _10932 >= _10924;
+    }
+}
+

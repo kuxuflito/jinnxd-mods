@@ -27,7 +27,12 @@ ALLOWED_ENTRIES = {"mod.toml", "LICENSE", "NOTICE", "README.md", "files", "varia
 MAX_FILE_SIZE = 50 * 1024 * 1024
 NSOBID = re.compile(r"^@nsobid-([0-9A-Fa-f]+)\s*$", re.MULTILINE)
 STAGE_HASH = re.compile(r"[0-9a-f]{64}")
-REPLACEMENT_ACTIONS = {"skip", "copy", "upscale"}
+REPLACEMENT_ACTIONS = {"skip", "copy", "upscale", "shader"}
+STAGES = {"compute", "vertex", "tessellation-control", "tessellation-evaluation", "geometry", "fragment", "task",
+          "mesh"}
+SHADER_INTERFACE_VERSION = 1
+SPIRV_MAGIC = 0x07230203
+SPIRV_HEADER_BYTES = 20
 ENCODINGS = {"square-root-linear", "linear", "perceptual", "format"}
 FILE_ENCODINGS = {"none", "zstd"}
 HEX_BYTES = re.compile(r"(?:[0-9a-fA-F]{2})+")
@@ -99,26 +104,50 @@ def check_handle(rule, key, where):
             f"{where}: {key}.offset must be a non-negative multiple of 4")
 
 
+def check_spirv(path, where):
+    """A SPIR-V module: whole 32-bit words, a header, the magic number in either byte order."""
+    data = path.read_bytes()
+    require(len(data) % 4 == 0 and len(data) >= SPIRV_HEADER_BYTES, f"{where}: is not a SPIR-V module")
+    require(SPIRV_MAGIC in (int.from_bytes(data[:4], "little"), int.from_bytes(data[:4], "big")),
+            f"{where}: is not a SPIR-V module")
+
+
 def check_replacements(path):
-    """shaders/replacements.toml: [[programs]] rules naming compute stages by stage hash."""
+    """shaders/replacements.toml: [[programs]] rules naming stages by stage hash. Returns the module files
+    its shader rules name."""
     where = path.name
     document = tomllib.loads(path.read_text(encoding="utf-8"))
     require(set(document) <= {"programs"}, f"{where}: only [[programs]] is allowed")
     programs = document.get("programs", [])
     require(isinstance(programs, list) and programs, f"{where}: needs [[programs]] entries")
     seen = set()
+    modules = set()
     for number, rule in enumerate(programs, 1):
         at = f"{where} program {number}"
         require(isinstance(rule, dict), f"{at}: must be a table")
         action = rule.get("action")
         require(action in REPLACEMENT_ACTIONS, f"{at}: action must be one of {sorted(REPLACEMENT_ACTIONS)}")
-        image = action != "skip"
+        image = action in {"copy", "upscale"}
         allowed = {"stage", "hash", "action"}
         if image:
             allowed |= {"input", "output", "input_encoding", "output_encoding"}
+        if action == "shader":
+            allowed |= {"module", "interface"}
         extra = set(rule) - allowed
         require(not extra, f"{at}: unexpected keys {sorted(extra)}")
-        require(rule.get("stage") == "compute", f"{at}: stage must be \"compute\"")
+        if action == "shader":
+            require(rule.get("stage") in STAGES, f"{at}: stage must be one of {sorted(STAGES)}")
+            interface = rule.get("interface")
+            require(interface == SHADER_INTERFACE_VERSION and not isinstance(interface, bool),
+                    f"{at}: interface must be {SHADER_INTERFACE_VERSION}")
+            module = rule.get("module")
+            require(isinstance(module, str) and module.endswith(".spv") and "/" not in module and "\\" not in module
+                    and module not in {".", ".."}, f"{at}: module must be a .spv file name in shaders/")
+            require((path.parent / module).is_file(), f"{at}: module {module} is missing")
+            check_spirv(path.parent / module, f"{at}: module {module}")
+            modules.add(module)
+        else:
+            require(rule.get("stage") == "compute", f"{at}: stage must be \"compute\" for action {action}")
         stage_hash = rule.get("hash")
         require(isinstance(stage_hash, str) and STAGE_HASH.fullmatch(stage_hash),
                 f"{at}: hash must be 64 lower-case hex digits")
@@ -129,6 +158,7 @@ def check_replacements(path):
             check_handle(rule, "output", at)
             for key in ("input_encoding", "output_encoding"):
                 require(rule.get(key, "format") in ENCODINGS, f"{at}: {key} must be one of {sorted(ENCODINGS)}")
+    return modules
 
 
 def check_file_patch(path):
@@ -168,9 +198,15 @@ def file_entries(mod_dir, directory, destination, variant=None):
             require(relative.parts[0] in MOD_DIRECTORIES,
                     f"{directory}/{relative} is outside {sorted(MOD_DIRECTORIES)}")
             if relative.parts[0] == "shaders":
-                require(relative.as_posix() == "shaders/replacements.toml",
-                        f"{directory}/{relative}: shaders/ holds replacements.toml only")
-                check_replacements(path)
+                require(len(relative.parts) == 2 and (relative.name == "replacements.toml" or path.suffix == ".spv"),
+                        f"{directory}/{relative}: shaders/ holds replacements.toml and .spv modules only")
+                if relative.name == "replacements.toml":
+                    modules = check_replacements(path)
+                    unused = {p.name for p in path.parent.glob("*.spv")} - modules
+                    require(not unused, f"{directory}/shaders: no rule names {sorted(unused)}")
+                else:
+                    require((path.parent / "replacements.toml").is_file(),
+                            f"{directory}/{relative}: no replacements.toml names it")
             if relative.parts[0] == "romfs_patches":
                 require(path.suffix == ".toml", f"{directory}/{relative}: romfs_patches/ holds .toml files only")
                 check_file_patch(path)
