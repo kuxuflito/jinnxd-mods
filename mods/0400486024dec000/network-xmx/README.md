@@ -23,11 +23,13 @@ OneXPlayer Apex Air (Arc B390), docked:
 - Kernel timing with the stage's real layout and weights: 2.55 ms per dispatch
   for the translation, 1.28 ms for this module. Output against the
   translation: largest difference 0.0049, PSNR 82.5 dB.
-- In game, Kokiri Forest, 45 W, performance profile, one run each, mean of the
-  last minute: 43.1 FPS with this mod and Faster shaders against 40.7 FPS with
-  neither (Faster shaders alone: 41.0). At the same setting in a shorter run,
-  this mod gave 41.2 FPS against 38.9, and replacing the network with FSR 1
-  gave 41.8.
+- In game, 45 W, performance profile, patched ANV with jinnxd's Mesa fixes,
+  one run each, mean of the last minute: Kokiri Forest 66.6 FPS with this
+  mod against 60.2 without, and 67.4 with this mod and Faster shaders.
+  Replacing the network with FSR 1 gave 67.3, so the network now costs about
+  as much as FSR 1. Hyrule Field with both mods: 71.9 against 63.5. Package
+  power was 32.5 W with this mod against 33.8 W without, with the GPU at its
+  highest clock (2300 MHz) in both.
 - The picture matches the run without the mod by eye.
 
 `source/` holds the matrix GLSL (`network.glsl`), the script that builds the

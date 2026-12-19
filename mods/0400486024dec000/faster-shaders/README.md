@@ -21,6 +21,8 @@ On the laptop RX 6800M, docked, against the same saves without the mod:
   with the same picture.
 
 On the OneXPlayer Apex Air (Arc B390), docked, 45 W, performance profile,
-one run each, mean of the last minute: Kokiri Forest 41.0 FPS with the mod
-against 40.7 without; Hyrule Field 41.0 against 41.2. The rewrites run in place
-there too (11 and 13 stages), but their saving is within run-to-run variation.
+patched ANV with jinnxd's Mesa fixes, one run each, mean of the last minute:
+Kokiri Forest 61.0 FPS with the mod against 60.2 without (11 stages in place).
+With Network on matrix units as well, Kokiri Forest gives 67.4 against 66.6
+for that mod alone, and Hyrule Field 71.9 against 63.5 with neither (15
+stages in place).
