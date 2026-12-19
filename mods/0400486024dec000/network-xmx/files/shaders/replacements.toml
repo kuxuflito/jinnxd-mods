@@ -1,0 +1,6 @@
+[[programs]]
+stage = "compute"
+hash = "f7ad851ed375700dc66fd43c86c651e766622dea3ef10bb09be9dfde5c077cab"
+action = "shader"
+module = "network.spv"
+interface = 1

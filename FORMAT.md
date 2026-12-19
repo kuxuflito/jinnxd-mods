@@ -69,21 +69,33 @@ listed build.
 
 ## shaders/replacements.toml
 
-A mod's `shaders/` folder holds `replacements.toml` and nothing else. It names
-GPU programs of the game that the emulator's host driver replaces with its own
-image operations. Each `[[programs]]` entry has:
+A mod's `shaders/` folder holds `replacements.toml` and the SPIR-V modules its
+rules name (`.spv` files), and nothing else. It names GPU program stages of the
+game that the emulator's host driver replaces with its own image operations or
+with the mod's modules. Each `[[programs]]` entry has:
 
 | Key | Value |
 |---|---|
-| `stage` | `"compute"`, the only stage format 1 accepts. |
-| `hash` | The stage hash: the SHA-256 of the stage's bytes from its code address through the end of its constant data, as 64 lower-case hex digits. The emulator logs each new compute stage hash at debug level. |
-| `action` | `"skip"`: the dispatch does not run. `"copy"`: a filtered copy of the input into the whole output. `"upscale"`: an FSR 1 upscale into a larger output, a filtered copy into an equal or smaller one. |
+| `stage` | The stage kind: `"compute"`, `"vertex"`, `"tessellation-control"`, `"tessellation-evaluation"`, `"geometry"`, `"fragment"`, `"task"` or `"mesh"`. Actions other than `shader` take `"compute"` only. |
+| `hash` | The stage hash: the SHA-256 of the stage's bytes from its code address through the end of its constant data, as 64 lower-case hex digits. The emulator logs each new stage's hash at debug level. |
+| `action` | `"skip"`: the dispatch does not run. `"copy"`: a filtered copy of the input into the whole output. `"upscale"`: an FSR 1 upscale into a larger output, a filtered copy into an equal or smaller one. `"shader"`: the module runs in place of the stage. |
 | `input`, `output` | For `copy` and `upscale`: `{ bank = …, offset = … }`, the constant bank (0 to 255) and the byte offset (a multiple of 4) of the texture handle the program samples and of the image handle it writes. |
 | `input_encoding`, `output_encoding` | Optional, for `copy` and `upscale`: what the image holds, `"square-root-linear"`, `"linear"`, `"perceptual"` or `"format"` (the default: from the image format). |
+| `module` | For `shader`: the file name of a SPIR-V module in the same `shaders/` folder. Every `.spv` file there is named by a rule. |
+| `interface` | For `shader`: the version of the emulator's shader interface the module is written against, `1`. |
 
 A stage hash appears once per file. When two enabled mods name the same stage,
 the emulator uses the rule of the mod whose folder sorts first. A rule that
-cannot run as written leaves the dispatch as the game issues it.
+cannot run as written leaves the stage as the game issues it.
+
+A `shader` module declares a subset of the resources of the emulator's
+translation of the stage, reads them the same way, and writes every output the
+translation writes; the emulator's `docs/shader-interface.md` describes the
+interface and how to start from a dump of the translation. The emulator checks
+each module against the translation when it first builds the stage, and runs
+the translation instead, with a warning, when the module does not match. The
+module's source belongs in the mod's `source/` folder, so the module can be
+rebuilt when the interface version changes.
 
 ## romfs_patches/
 

@@ -1,0 +1,2612 @@
+#version 450
+#if defined(GL_ARB_gpu_shader_int64)
+#extension GL_ARB_gpu_shader_int64 : require
+#else
+#error No extension available for 64-bit integers.
+#endif
+#if defined(GL_AMD_gpu_shader_half_float)
+#extension GL_AMD_gpu_shader_half_float : require
+#elif defined(GL_EXT_shader_explicit_arithmetic_types_float16)
+#extension GL_EXT_shader_explicit_arithmetic_types_float16 : require
+#else
+#error No extension available for FP16.
+#endif
+#extension GL_EXT_shader_16bit_storage : require
+#extension GL_EXT_buffer_reference2 : require
+#extension GL_EXT_nonuniform_qualifier : require
+#extension GL_KHR_shader_subgroup_basic : require
+#extension GL_EXT_spirv_intrinsics : require
+#extension GL_KHR_shader_subgroup_shuffle : require
+#extension GL_KHR_cooperative_matrix : require
+#extension GL_KHR_memory_scope_semantics : require
+#extension GL_EXT_control_flow_attributes : require
+spirv_execution_mode(extensions = ["SPV_KHR_float_controls"], capabilities = [4467], 4462, 16);
+spirv_execution_mode(extensions = ["SPV_KHR_float_controls"], capabilities = [4467], 4462, 32);
+spirv_execution_mode(extensions = ["SPV_KHR_float_controls"], capabilities = [4467], 4462, 64);
+spirv_execution_mode(extensions = ["SPV_KHR_float_controls"], capabilities = [4464], 4459, 16);
+spirv_execution_mode(extensions = ["SPV_KHR_float_controls"], capabilities = [4464], 4459, 64);
+spirv_execution_mode(extensions = ["SPV_KHR_float_controls"], capabilities = [4466], 4461, 32);
+layout(local_size_x = 128, local_size_y = 1, local_size_z = 1) in;
+
+layout(buffer_reference) buffer uvec2Pointer;
+layout(buffer_reference) buffer uvec4Pointer;
+layout(buffer_reference) buffer _9;
+layout(buffer_reference) buffer _10;
+layout(buffer_reference) buffer _11;
+layout(buffer_reference) buffer _25;
+layout(buffer_reference) buffer _28;
+layout(buffer_reference) buffer _34;
+layout(buffer_reference) buffer _37;
+
+struct _23
+{
+    int _m0;
+    int _m1;
+};
+
+struct _31
+{
+    uvec4 _m0[4];
+};
+
+struct _192
+{
+    uint _m0;
+    uint _m1;
+};
+
+layout(buffer_reference, buffer_reference_align = 8) buffer uvec2Pointer
+{
+    uvec2 value;
+};
+
+layout(buffer_reference, buffer_reference_align = 16) buffer uvec4Pointer
+{
+    uvec4 value;
+};
+
+layout(buffer_reference, std430) readonly buffer _9
+{
+    uint _m0;
+};
+
+layout(buffer_reference, buffer_reference_align = 8, std430) readonly buffer _10
+{
+    uint64_t _m0;
+};
+
+layout(buffer_reference, std430) readonly buffer _11
+{
+    uvec4 _m0;
+};
+
+layout(buffer_reference, std430) readonly buffer _25
+{
+    uint64_t _m0[];
+};
+
+layout(buffer_reference, buffer_reference_align = 4, std430) readonly buffer _28
+{
+    uvec4 _m0[4096];
+};
+
+layout(buffer_reference, buffer_reference_align = 64, std430) readonly buffer _34
+{
+    _31 _m0[1024];
+};
+
+layout(buffer_reference, buffer_reference_align = 4, std430) readonly buffer _37
+{
+    uvec4 _m0[110];
+};
+
+layout(push_constant, std430) uniform _42_44
+{
+    uint64_t _m0;
+    uint64_t _m1[5];
+    uint _m2;
+    uint _m3;
+    uint _m4;
+    uint _m5;
+    uint64_t _m6[24];
+} _44;
+
+layout(set = 0, binding = 0) uniform texture2D _66[1048576];
+layout(set = 1, binding = 0) uniform sampler _71[4096];
+layout(set = 3, binding = 0) uniform writeonly image2D _74;
+
+shared uint _55[1408];
+
+spirv_instruction(set = "GLSL.std.450", id = 80) float spvNMax(float, float);
+spirv_instruction(set = "GLSL.std.450", id = 80) vec2 spvNMax(vec2, vec2);
+spirv_instruction(set = "GLSL.std.450", id = 80) vec3 spvNMax(vec3, vec3);
+spirv_instruction(set = "GLSL.std.450", id = 80) vec4 spvNMax(vec4, vec4);
+
+
+// The in-play network's three layers as cooperative matrix multiply-adds, for rewrite.py.
+//
+// The workgroup computes a 64x32 luma map from the 58x34 luma tile the prologue left in _55
+// (half precision, row stride 72 halves). 32 units each read a 16x16 window at (6j, 6w) and give
+// the 8x8 block at (8j, 8w) of the map, which the epilogue reads from _55 with a row stride of 88
+// halves. With L a unit's window (rows = y), the layers are
+//     Y1 = relu(A1 Lt B1 + A2 Lt B2)
+//     Y2 = relu(A3 Y1t B3 + A4 Y1t B4)
+//     Y3 = A5 Y2t B5 + A6 Y2t B6,  block = (rows 0-7 of Y3)t
+// with 16x16 weight matrices, except B5 and B6, which are 16x8. The guest keeps the weights in
+// guest memory at bank 0 offset 0xb0 as HMMA.16816 fragments, 32 lanes of 16 bytes per matrix;
+// net_stage_weights() unpacks them into plain row-major matrices in workgroup memory.
+//
+// Matrices are 8x16 (A, accumulators) and 16x16 (B), the device's half-precision shape; a 16-row
+// product takes two A tiles. A product of three matrices goes through workgroup memory once,
+// since an accumulator cannot be used as an A operand directly. Each of the 4 subgroups (the
+// stage runs with 32-lane subgroups, as its translation requires) takes 8 units and runs each
+// step of a layer for all 8 before the next step, so the steps' latencies overlap.
+
+#define NET_A coopmat<float16_t, gl_ScopeSubgroup, 8, 16, gl_MatrixUseA>
+#define NET_B coopmat<float16_t, gl_ScopeSubgroup, 16, 16, gl_MatrixUseB>
+#define NET_C coopmat<float16_t, gl_ScopeSubgroup, 8, 16, gl_MatrixUseAccumulator>
+#define NET_ROWS gl_CooperativeMatrixLayoutRowMajor
+#define NET_COLUMNS gl_CooperativeMatrixLayoutColumnMajor
+
+const uint NET_MATRIX = 256u;
+const uint NET_LANES = 32u;
+const uint NET_SUBGROUPS = 4u;
+const uint NET_BATCH = 8u;
+// Per unit: two 16x16 matrices, the operand and the layer's first product, then the second.
+const uint NET_UNIT_SCRATCH = 2u * NET_MATRIX;
+const uint NET_LUMA_STRIDE = 72u;
+const uint NET_MAP_STRIDE = 88u;
+const uint NET_MAP_WIDTH = 64u;
+const uint NET_MAP_HEIGHT = 32u;
+// Guest byte offsets of A1..A6, then B1..B6.
+const uint NET_FRAGMENTS[12] = uint[12](0x0u, 0x400u, 0x800u, 0xc00u, 0x1000u, 0x1400u,
+                                        0x200u, 0x600u, 0xa00u, 0xe00u, 0x1200u, 0x1600u);
+
+// The weights, then, once every subgroup holds them, the luma map before it moves into _55.
+shared float16_t net_weights[12u * NET_MATRIX];
+shared float16_t net_scratch[NET_SUBGROUPS * NET_BATCH * NET_UNIT_SCRATCH];
+
+// Reads 16 bytes of guest memory at `address` through the segment table.
+uvec4 net_guest_read(uint64_t address)
+{
+    uvec4 table = _37(_44._m0)._m0[108u];
+    uint64_t segments = (uint64_t(table.y) << 32u) | uint64_t(table.x);
+    uint64_t base = _10(segments + ((address >> 30u) & 1023ul) * 16ul)._m0;
+    return uvec4Pointer(base + (address & 1073741823ul)).value;
+}
+
+// Unpacks the weight fragments into row-major matrices: A1..A6 at 0..5, B1..B6 at 6..11. A lane
+// of an A fragment holds rows g and g+8, columns 2t, 2t+1, 2t+8, 2t+9 (g = lane / 4, t = lane % 4);
+// a lane of a B fragment holds rows 2t, 2t+1, 2t+8, 2t+9 of columns g and g+8. B5 and B6 hold
+// columns 0-7 only; their columns 8-15 are zero.
+void net_stage_weights()
+{
+    uvec4 address = _34(_44._m6[0u])._m0[2u]._m0[3];
+    uint64_t weights = (uint64_t(address.y) << 32u) | uint64_t(address.x);
+    for (uint i = gl_LocalInvocationIndex; i < 12u * 32u; i += gl_WorkGroupSize.x)
+    {
+        uint matrix = i >> 5u;
+        uint lane = i & 31u;
+        uint g = lane >> 2u;
+        uint t = lane & 3u;
+        uvec4 words = net_guest_read(weights + uint64_t(NET_FRAGMENTS[matrix] + lane * 16u));
+        bool right = matrix >= 6u;
+        uint registers = matrix >= 10u ? 2u : 4u;
+        [[unroll]] for (uint k = 0u; k < 8u; ++k)
+        {
+            uint q = k >> 1u;
+            uint half_index = k & 1u;
+            float16_t value = float16_t(unpackHalf2x16(words[q])[half_index]);
+            uint row, column;
+            if (right)
+            {
+                row = 2u * t + 8u * (q & 1u) + half_index;
+                column = g + 8u * (q >> 1u);
+                if (q >= registers)
+                {
+                    value = float16_t(0.0);
+                }
+            }
+            else
+            {
+                row = g + 8u * (q & 1u);
+                column = 2u * t + 8u * (q >> 1u) + half_index;
+            }
+            net_weights[matrix * NET_MATRIX + row * 16u + column] = value;
+        }
+    }
+}
+
+void net_subgroup_sync()
+{
+    subgroupMemoryBarrierShared();
+    subgroupBarrier();
+}
+
+// Where rows 8r..8r+7 of A(matrix + 1) are in the left weights: A5 and A6 keep rows 0-7 only.
+uint net_left(uint matrix, uint row)
+{
+    return matrix < 4u ? 2u * matrix + row : 4u + matrix;
+}
+
+// One layer for the subgroup's units, whose scratch starts at `scratch`: from each unit's operand
+// X (its first matrix, rows-first, read columns-first), the unit's first matrix receives
+// Y = A(2l+1) X B(2l+1) + A(2l+2) X B(2l+2) for layer l, rows 0-7 only when `rows` is 1, with
+// negative results zero when `relu`.
+void net_layer(uint scratch, NET_A left[10], NET_B right[6], uint layer, uint rows, bool relu)
+{
+    NET_B x[NET_BATCH];
+    [[unroll]] for (uint b = 0u; b < NET_BATCH; ++b)
+    {
+        coopMatLoad(x[b], net_scratch, scratch + b * NET_UNIT_SCRATCH, 16u, NET_COLUMNS);
+    }
+    net_subgroup_sync();
+    [[unroll]] for (uint b = 0u; b < NET_BATCH; ++b)
+    {
+        uint unit = scratch + b * NET_UNIT_SCRATCH;
+        [[unroll]] for (uint row = 0u; row < rows; ++row)
+        {
+            NET_C product_a = coopMatMulAdd(left[net_left(2u * layer, row)], x[b], NET_C(0.0));
+            NET_C product_b = coopMatMulAdd(left[net_left(2u * layer + 1u, row)], x[b], NET_C(0.0));
+            coopMatStore(product_a, net_scratch, unit + row * 128u, 16u, NET_ROWS);
+            coopMatStore(product_b, net_scratch, unit + NET_MATRIX + row * 128u, 16u, NET_ROWS);
+        }
+    }
+    net_subgroup_sync();
+    [[unroll]] for (uint b = 0u; b < NET_BATCH; ++b)
+    {
+        uint unit = scratch + b * NET_UNIT_SCRATCH;
+        NET_A products[4];
+        [[unroll]] for (uint row = 0u; row < rows; ++row)
+        {
+            coopMatLoad(products[row], net_scratch, unit + row * 128u, 16u, NET_ROWS);
+            coopMatLoad(products[2u + row], net_scratch, unit + NET_MATRIX + row * 128u, 16u, NET_ROWS);
+        }
+        [[unroll]] for (uint row = 0u; row < rows; ++row)
+        {
+            NET_C y = coopMatMulAdd(products[row], right[2u * layer], NET_C(0.0));
+            y = coopMatMulAdd(products[2u + row], right[2u * layer + 1u], y);
+            if (relu)
+            {
+                for (int i = 0; i < y.length(); ++i)
+                {
+                    y[i] = max(y[i], float16_t(0.0));
+                }
+            }
+            coopMatStore(y, net_scratch, unit + row * 128u, 16u, NET_ROWS);
+        }
+    }
+    net_subgroup_sync();
+}
+
+// Writes the luma map of the workgroup into _55 from the luma tile in _55.
+void net_layers()
+{
+    NET_A left[10];
+    NET_B right[6];
+    [[unroll]] for (uint matrix = 0u; matrix < 6u; ++matrix)
+    {
+        [[unroll]] for (uint row = 0u; row < (matrix < 4u ? 2u : 1u); ++row)
+        {
+            coopMatLoad(left[net_left(matrix, row)], net_weights, matrix * NET_MATRIX + row * 128u, 16u, NET_ROWS);
+        }
+        coopMatLoad(right[matrix], net_weights, (6u + matrix) * NET_MATRIX, 16u, NET_ROWS);
+    }
+    uint lane = gl_SubgroupInvocationID;
+    uint first = gl_SubgroupID * NET_BATCH;
+    uint scratch = first * NET_UNIT_SCRATCH;
+    // Each window, rows-first; loading it columns-first gives its transpose.
+    [[unroll]] for (uint k = 0u; k < NET_BATCH * NET_MATRIX / NET_LANES; ++k)
+    {
+        uint e = k * NET_LANES + lane;
+        uint unit = first + e / NET_MATRIX;
+        uint element = e % NET_MATRIX;
+        uint index = (6u * (unit >> 3u) + (element >> 4u)) * NET_LUMA_STRIDE + 6u * (unit & 7u) + (element & 15u);
+        net_scratch[scratch + (e / NET_MATRIX) * NET_UNIT_SCRATCH + element] =
+            float16_t(unpackHalf2x16(_55[index >> 1u])[index & 1u]);
+    }
+    net_subgroup_sync();
+    net_layer(scratch, left, right, 0u, 2u, true);
+    net_layer(scratch, left, right, 1u, 2u, true);
+    net_layer(scratch, left, right, 2u, 1u, false);
+    // Every subgroup holds the weights and has read its windows from _55.
+    barrier();
+    [[unroll]] for (uint k = 0u; k < NET_BATCH * 64u / NET_LANES; ++k)
+    {
+        uint e = k * NET_LANES + lane;
+        uint unit = first + e / 64u;
+        uint y = (e % 64u) >> 3u;
+        uint x = e & 7u;
+        net_weights[(8u * (unit >> 3u) + y) * NET_MAP_WIDTH + 8u * (unit & 7u) + x] =
+            net_scratch[scratch + (e / 64u) * NET_UNIT_SCRATCH + x * 16u + y];
+    }
+    barrier();
+    for (uint i = gl_LocalInvocationIndex; i < NET_MAP_HEIGHT * NET_MAP_WIDTH / 2u; i += gl_WorkGroupSize.x)
+    {
+        uint y = i / (NET_MAP_WIDTH / 2u);
+        uint x = 2u * (i % (NET_MAP_WIDTH / 2u));
+        _55[(y * NET_MAP_STRIDE + x) >> 1u] =
+            packHalf2x16(vec2(net_weights[y * NET_MAP_WIDTH + x], net_weights[y * NET_MAP_WIDTH + x + 1u]));
+    }
+}
+
+void main()
+{
+    net_stage_weights();
+    float _180 = uintBitsToFloat(gl_LocalInvocationID.x);
+    float _184 = uintBitsToFloat(gl_WorkGroupID.y);
+    float _187 = uintBitsToFloat(gl_WorkGroupID.x);
+    int _191 = floatBitsToInt(_180) * (-1925330167);
+    _192 _193;
+    umulExtended(gl_LocalInvocationID.x, 2369637129u, _193._m1, _193._m0);
+    int _206 = floatBitsToInt(_180) + 128;
+    int _210 = floatBitsToInt(_180) + 256;
+    uint _215 = uint(int(_193._m1) + int(uint(_191) < uint(_191))) >> 4u;
+    int _216 = _206 * (-1925330167);
+    _192 _218;
+    umulExtended(uint(_206), 2369637129u, _218._m1, _218._m0);
+    int _227 = (floatBitsToInt(_184) * 4) * 6;
+    uint _229 = uint(int(_218._m1) + int(uint(_216) < uint(_216))) >> 4u;
+    int _230 = _210 * (-1925330167);
+    _192 _232;
+    umulExtended(uint(_210), 2369637129u, _232._m1, _232._m0);
+    uint _246 = uint(int(_232._m1) + int(uint(_230) < uint(_230))) >> 4u;
+    int _271 = floatBitsToInt(_187) * 8;
+    int _272 = ((int(_215) * (-29)) + floatBitsToInt(_180)) * 2;
+    int _274 = ((int(_229) * (-29)) + _206) * 2;
+    precise float _278 = float(((int(_215) * 2) + _227) + (-5)) + 1.0;
+    int _280 = ((int(_246) * (-29)) + _210) * 2;
+    _31 _288 = _34(_44._m6[0u])._m0[0u];
+    precise float _293 = _278 * uintBitsToFloat(_288._m0[3].y);
+    precise float _305 = float(((int(_229) * 2) + _227) + (-5)) + 1.0;
+    _31 _310 = _34(_44._m6[0u])._m0[0u];
+    precise float _315 = _305 * uintBitsToFloat(_310._m0[3].y);
+    precise float _327 = float(((_271 * 6) + _272) + (-5)) + 1.0;
+    precise float _333 = float(((_271 * 6) + _274) + (-5)) + 1.0;
+    precise float _336 = float(((int(_246) * 2) + _227) + (-5)) + 1.0;
+    _31 _340 = _34(_44._m6[0u])._m0[0u];
+    precise float _345 = _327 * uintBitsToFloat(_340._m0[3].x);
+    precise float _348 = float(((_271 * 6) + _280) + (-5)) + 1.0;
+    _31 _351 = _34(_44._m6[0u])._m0[0u];
+    precise float _356 = _333 * uintBitsToFloat(_351._m0[3].x);
+    _31 _359 = _34(_44._m6[0u])._m0[0u];
+    precise float _364 = _336 * uintBitsToFloat(_359._m0[3].y);
+    _31 _367 = _34(_44._m6[0u])._m0[0u];
+    precise float _372 = _348 * uintBitsToFloat(_367._m0[3].x);
+    _31 _377 = _34(_44._m6[0u])._m0[3u];
+    int _383 = int(_377._m0[0].x) & 1048575;
+    _31 _385 = _34(_44._m6[0u])._m0[3u];
+    uint _389 = _385._m0[0].x >> 20u;
+    uint _390 = uint(_383);
+    precise float _413 = float(int(uvec2(textureSize(sampler2D(_66[(_390 <= 1048575u) ? _390 : 1048575u], _71[(_389 <= 4095u) ? _389 : 4095u]), int(0u))).x)) * 512.0;
+    precise float _416 = 1.0 / _413;
+    precise float _420 = _345 + _416;
+    uint _422 = uint(_383);
+    precise float _441 = float(int(uvec2(textureSize(sampler2D(_66[(_422 <= 1048575u) ? _422 : 1048575u], _71[(_389 <= 4095u) ? _389 : 4095u]), int(0u))).y)) * 512.0;
+    precise float _444 = 1.0 / _441;
+    precise float _448 = _293 + _444;
+    uint _450 = uint(_383);
+    uvec2 _461 = uvec2(textureSize(sampler2D(_66[(_450 <= 1048575u) ? _450 : 1048575u], _71[(_389 <= 4095u) ? _389 : 4095u]), int(0u)));
+    uint _462 = _461.x;
+    uint _465 = uint(_383);
+    uvec2 _476 = uvec2(textureSize(sampler2D(_66[(_465 <= 1048575u) ? _465 : 1048575u], _71[(_389 <= 4095u) ? _389 : 4095u]), int(0u)));
+    uint _478 = _476.y;
+    float _480 = float(0);
+    precise float _487 = _480 / float(int(_462));
+    precise float _491 = _420 + _487;
+    float _493 = float(0);
+    precise float _500 = _493 / float(int(_478));
+    precise float _504 = _448 + _500;
+    uint _506 = uint(_383);
+    float _525 = float(1);
+    precise float _532 = _525 / float(int(_462));
+    precise float _536 = _420 + _532;
+    float _538 = float(0);
+    precise float _545 = _538 / float(int(_478));
+    precise float _549 = _448 + _545;
+    uint _551 = uint(_383);
+    float _568 = float(0);
+    precise float _575 = _568 / float(int(_462));
+    precise float _579 = _420 + _575;
+    float _581 = float(1);
+    precise float _588 = _581 / float(int(_478));
+    precise float _592 = _448 + _588;
+    uint _594 = uint(_383);
+    float _611 = float(1);
+    precise float _618 = _611 / float(int(_462));
+    precise float _622 = _420 + _618;
+    float _624 = float(1);
+    precise float _631 = _624 / float(int(_478));
+    precise float _635 = _448 + _631;
+    uint _637 = uint(_383);
+    _31 _655 = _34(_44._m6[0u])._m0[3u];
+    int _659 = int(_655._m0[0].x) & 1048575;
+    _31 _661 = _34(_44._m6[0u])._m0[3u];
+    uint _664 = _661._m0[0].x >> 20u;
+    uint _665 = uint(_659);
+    precise float _684 = float(int(uvec2(textureSize(sampler2D(_66[(_665 <= 1048575u) ? _665 : 1048575u], _71[(_664 <= 4095u) ? _664 : 4095u]), int(0u))).x)) * 512.0;
+    precise float _687 = 1.0 / _684;
+    precise float _691 = _356 + _687;
+    uint _693 = uint(_659);
+    precise float _712 = float(int(uvec2(textureSize(sampler2D(_66[(_693 <= 1048575u) ? _693 : 1048575u], _71[(_664 <= 4095u) ? _664 : 4095u]), int(0u))).y)) * 512.0;
+    precise float _715 = 1.0 / _712;
+    precise float _719 = _315 + _715;
+    uint _721 = uint(_659);
+    uvec2 _732 = uvec2(textureSize(sampler2D(_66[(_721 <= 1048575u) ? _721 : 1048575u], _71[(_664 <= 4095u) ? _664 : 4095u]), int(0u)));
+    uint _733 = _732.x;
+    uint _736 = uint(_659);
+    uvec2 _747 = uvec2(textureSize(sampler2D(_66[(_736 <= 1048575u) ? _736 : 1048575u], _71[(_664 <= 4095u) ? _664 : 4095u]), int(0u)));
+    uint _749 = _747.y;
+    float _751 = float(0);
+    precise float _758 = _751 / float(int(_733));
+    precise float _762 = _691 + _758;
+    float _764 = float(0);
+    precise float _771 = _764 / float(int(_749));
+    precise float _775 = _719 + _771;
+    uint _777 = uint(_659);
+    float _794 = float(1);
+    precise float _801 = _794 / float(int(_733));
+    precise float _805 = _691 + _801;
+    float _807 = float(0);
+    precise float _814 = _807 / float(int(_749));
+    precise float _818 = _719 + _814;
+    uint _820 = uint(_659);
+    float _837 = float(0);
+    precise float _844 = _837 / float(int(_733));
+    precise float _848 = _691 + _844;
+    float _850 = float(1);
+    precise float _857 = _850 / float(int(_749));
+    precise float _861 = _719 + _857;
+    uint _863 = uint(_659);
+    float _880 = float(1);
+    precise float _887 = _880 / float(int(_733));
+    precise float _891 = _691 + _887;
+    float _893 = float(1);
+    precise float _900 = _893 / float(int(_749));
+    precise float _904 = _719 + _900;
+    uint _906 = uint(_659);
+    _31 _924 = _34(_44._m6[0u])._m0[3u];
+    int _928 = int(_924._m0[0].x) & 1048575;
+    _31 _930 = _34(_44._m6[0u])._m0[3u];
+    uint _933 = _930._m0[0].x >> 20u;
+    uint _934 = uint(_928);
+    precise float _953 = float(int(uvec2(textureSize(sampler2D(_66[(_934 <= 1048575u) ? _934 : 1048575u], _71[(_933 <= 4095u) ? _933 : 4095u]), int(0u))).x)) * 512.0;
+    precise float _956 = 1.0 / _953;
+    precise float _960 = _372 + _956;
+    uint _962 = uint(_928);
+    precise float _981 = float(int(uvec2(textureSize(sampler2D(_66[(_962 <= 1048575u) ? _962 : 1048575u], _71[(_933 <= 4095u) ? _933 : 4095u]), int(0u))).y)) * 512.0;
+    precise float _984 = 1.0 / _981;
+    precise float _988 = _364 + _984;
+    uint _990 = uint(_928);
+    uvec2 _1001 = uvec2(textureSize(sampler2D(_66[(_990 <= 1048575u) ? _990 : 1048575u], _71[(_933 <= 4095u) ? _933 : 4095u]), int(0u)));
+    uint _1002 = _1001.x;
+    uint _1005 = uint(_928);
+    uvec2 _1016 = uvec2(textureSize(sampler2D(_66[(_1005 <= 1048575u) ? _1005 : 1048575u], _71[(_933 <= 4095u) ? _933 : 4095u]), int(0u)));
+    uint _1018 = _1016.y;
+    float _1020 = float(0);
+    precise float _1027 = _1020 / float(int(_1002));
+    precise float _1031 = _960 + _1027;
+    float _1033 = float(0);
+    precise float _1040 = _1033 / float(int(_1018));
+    precise float _1044 = _988 + _1040;
+    uint _1046 = uint(_928);
+    float _1063 = float(1);
+    precise float _1070 = _1063 / float(int(_1002));
+    precise float _1074 = _960 + _1070;
+    float _1076 = float(0);
+    precise float _1083 = _1076 / float(int(_1018));
+    precise float _1087 = _988 + _1083;
+    uint _1089 = uint(_928);
+    float _1106 = float(0);
+    precise float _1113 = _1106 / float(int(_1002));
+    precise float _1117 = _960 + _1113;
+    float _1119 = float(1);
+    precise float _1126 = _1119 / float(int(_1018));
+    precise float _1130 = _988 + _1126;
+    uint _1132 = uint(_928);
+    float _1149 = float(1);
+    precise float _1156 = _1149 / float(int(_1002));
+    precise float _1160 = _960 + _1156;
+    float _1162 = float(1);
+    precise float _1169 = _1162 / float(int(_1018));
+    precise float _1173 = _988 + _1169;
+    uint _1175 = uint(_928);
+    _31 _1193 = _34(_44._m6[0u])._m0[3u];
+    int _1197 = int(_1193._m0[0].x) & 1048575;
+    _31 _1199 = _34(_44._m6[0u])._m0[3u];
+    uint _1202 = _1199._m0[0].x >> 20u;
+    uint _1203 = uint(_1197);
+    precise float _1222 = float(int(uvec2(textureSize(sampler2D(_66[(_1203 <= 1048575u) ? _1203 : 1048575u], _71[(_1202 <= 4095u) ? _1202 : 4095u]), int(0u))).x)) * 512.0;
+    precise float _1225 = 1.0 / _1222;
+    precise float _1229 = _345 + _1225;
+    uint _1231 = uint(_1197);
+    precise float _1250 = float(int(uvec2(textureSize(sampler2D(_66[(_1231 <= 1048575u) ? _1231 : 1048575u], _71[(_1202 <= 4095u) ? _1202 : 4095u]), int(0u))).y)) * 512.0;
+    precise float _1253 = 1.0 / _1250;
+    precise float _1257 = _293 + _1253;
+    uint _1259 = uint(_1197);
+    uvec2 _1270 = uvec2(textureSize(sampler2D(_66[(_1259 <= 1048575u) ? _1259 : 1048575u], _71[(_1202 <= 4095u) ? _1202 : 4095u]), int(0u)));
+    uint _1271 = _1270.x;
+    uint _1274 = uint(_1197);
+    uvec2 _1285 = uvec2(textureSize(sampler2D(_66[(_1274 <= 1048575u) ? _1274 : 1048575u], _71[(_1202 <= 4095u) ? _1202 : 4095u]), int(0u)));
+    uint _1287 = _1285.y;
+    float _1289 = float(0);
+    precise float _1296 = _1289 / float(int(_1271));
+    precise float _1300 = _1229 + _1296;
+    float _1302 = float(0);
+    precise float _1309 = _1302 / float(int(_1287));
+    precise float _1313 = _1257 + _1309;
+    uint _1315 = uint(_1197);
+    float _1332 = float(1);
+    precise float _1339 = _1332 / float(int(_1271));
+    precise float _1343 = _1229 + _1339;
+    float _1345 = float(0);
+    precise float _1352 = _1345 / float(int(_1287));
+    precise float _1356 = _1257 + _1352;
+    uint _1358 = uint(_1197);
+    float _1375 = float(0);
+    precise float _1382 = _1375 / float(int(_1271));
+    precise float _1386 = _1229 + _1382;
+    float _1388 = float(1);
+    precise float _1395 = _1388 / float(int(_1287));
+    precise float _1399 = _1257 + _1395;
+    uint _1401 = uint(_1197);
+    float _1418 = float(1);
+    precise float _1425 = _1418 / float(int(_1271));
+    precise float _1429 = _1229 + _1425;
+    float _1431 = float(1);
+    precise float _1438 = _1431 / float(int(_1287));
+    precise float _1442 = _1257 + _1438;
+    uint _1444 = uint(_1197);
+    _31 _1462 = _34(_44._m6[0u])._m0[3u];
+    int _1466 = int(_1462._m0[0].x) & 1048575;
+    _31 _1468 = _34(_44._m6[0u])._m0[3u];
+    uint _1471 = _1468._m0[0].x >> 20u;
+    uint _1472 = uint(_1466);
+    precise float _1491 = float(int(uvec2(textureSize(sampler2D(_66[(_1472 <= 1048575u) ? _1472 : 1048575u], _71[(_1471 <= 4095u) ? _1471 : 4095u]), int(0u))).x)) * 512.0;
+    precise float _1494 = 1.0 / _1491;
+    precise float _1498 = _356 + _1494;
+    uint _1500 = uint(_1466);
+    precise float _1519 = float(int(uvec2(textureSize(sampler2D(_66[(_1500 <= 1048575u) ? _1500 : 1048575u], _71[(_1471 <= 4095u) ? _1471 : 4095u]), int(0u))).y)) * 512.0;
+    precise float _1522 = 1.0 / _1519;
+    precise float _1526 = _315 + _1522;
+    uint _1528 = uint(_1466);
+    uvec2 _1539 = uvec2(textureSize(sampler2D(_66[(_1528 <= 1048575u) ? _1528 : 1048575u], _71[(_1471 <= 4095u) ? _1471 : 4095u]), int(0u)));
+    uint _1540 = _1539.x;
+    uint _1543 = uint(_1466);
+    uvec2 _1554 = uvec2(textureSize(sampler2D(_66[(_1543 <= 1048575u) ? _1543 : 1048575u], _71[(_1471 <= 4095u) ? _1471 : 4095u]), int(0u)));
+    uint _1556 = _1554.y;
+    float _1558 = float(0);
+    precise float _1565 = _1558 / float(int(_1540));
+    precise float _1569 = _1498 + _1565;
+    float _1571 = float(0);
+    precise float _1578 = _1571 / float(int(_1556));
+    precise float _1582 = _1526 + _1578;
+    uint _1584 = uint(_1466);
+    float _1601 = float(1);
+    precise float _1608 = _1601 / float(int(_1540));
+    precise float _1612 = _1498 + _1608;
+    float _1614 = float(0);
+    precise float _1621 = _1614 / float(int(_1556));
+    precise float _1625 = _1526 + _1621;
+    uint _1627 = uint(_1466);
+    float _1644 = float(0);
+    precise float _1651 = _1644 / float(int(_1540));
+    precise float _1655 = _1498 + _1651;
+    float _1657 = float(1);
+    precise float _1664 = _1657 / float(int(_1556));
+    precise float _1668 = _1526 + _1664;
+    uint _1670 = uint(_1466);
+    float _1687 = float(1);
+    precise float _1694 = _1687 / float(int(_1540));
+    precise float _1698 = _1498 + _1694;
+    float _1700 = float(1);
+    precise float _1707 = _1700 / float(int(_1556));
+    precise float _1711 = _1526 + _1707;
+    uint _1713 = uint(_1466);
+    _31 _1731 = _34(_44._m6[0u])._m0[3u];
+    int _1735 = int(_1731._m0[0].x) & 1048575;
+    _31 _1737 = _34(_44._m6[0u])._m0[3u];
+    uint _1740 = _1737._m0[0].x >> 20u;
+    uint _1741 = uint(_1735);
+    precise float _1760 = float(int(uvec2(textureSize(sampler2D(_66[(_1741 <= 1048575u) ? _1741 : 1048575u], _71[(_1740 <= 4095u) ? _1740 : 4095u]), int(0u))).x)) * 512.0;
+    precise float _1763 = 1.0 / _1760;
+    precise float _1767 = _372 + _1763;
+    uint _1769 = uint(_1735);
+    precise float _1788 = float(int(uvec2(textureSize(sampler2D(_66[(_1769 <= 1048575u) ? _1769 : 1048575u], _71[(_1740 <= 4095u) ? _1740 : 4095u]), int(0u))).y)) * 512.0;
+    precise float _1791 = 1.0 / _1788;
+    precise float _1795 = _364 + _1791;
+    uint _1797 = uint(_1735);
+    uvec2 _1808 = uvec2(textureSize(sampler2D(_66[(_1797 <= 1048575u) ? _1797 : 1048575u], _71[(_1740 <= 4095u) ? _1740 : 4095u]), int(0u)));
+    uint _1809 = _1808.x;
+    uint _1812 = uint(_1735);
+    uvec2 _1823 = uvec2(textureSize(sampler2D(_66[(_1812 <= 1048575u) ? _1812 : 1048575u], _71[(_1740 <= 4095u) ? _1740 : 4095u]), int(0u)));
+    uint _1825 = _1823.y;
+    float _1827 = float(0);
+    precise float _1834 = _1827 / float(int(_1809));
+    precise float _1838 = _1767 + _1834;
+    float _1840 = float(0);
+    precise float _1847 = _1840 / float(int(_1825));
+    precise float _1851 = _1795 + _1847;
+    uint _1853 = uint(_1735);
+    float _1870 = float(1);
+    precise float _1877 = _1870 / float(int(_1809));
+    precise float _1881 = _1767 + _1877;
+    float _1883 = float(0);
+    precise float _1890 = _1883 / float(int(_1825));
+    precise float _1894 = _1795 + _1890;
+    uint _1896 = uint(_1735);
+    float _1913 = float(0);
+    precise float _1920 = _1913 / float(int(_1809));
+    precise float _1924 = _1767 + _1920;
+    float _1926 = float(1);
+    precise float _1933 = _1926 / float(int(_1825));
+    precise float _1937 = _1795 + _1933;
+    uint _1939 = uint(_1735);
+    float _1956 = float(1);
+    precise float _1963 = _1956 / float(int(_1809));
+    precise float _1967 = _1767 + _1963;
+    float _1969 = float(1);
+    precise float _1976 = _1969 / float(int(_1825));
+    precise float _1980 = _1795 + _1976;
+    uint _1982 = uint(_1735);
+    _31 _2000 = _34(_44._m6[0u])._m0[3u];
+    int _2004 = int(_2000._m0[0].x) & 1048575;
+    _31 _2006 = _34(_44._m6[0u])._m0[3u];
+    uint _2009 = _2006._m0[0].x >> 20u;
+    uint _2010 = uint(_2004);
+    precise float _2029 = float(int(uvec2(textureSize(sampler2D(_66[(_2010 <= 1048575u) ? _2010 : 1048575u], _71[(_2009 <= 4095u) ? _2009 : 4095u]), int(0u))).x)) * 512.0;
+    precise float _2032 = 1.0 / _2029;
+    precise float _2036 = _345 + _2032;
+    uint _2038 = uint(_2004);
+    precise float _2057 = float(int(uvec2(textureSize(sampler2D(_66[(_2038 <= 1048575u) ? _2038 : 1048575u], _71[(_2009 <= 4095u) ? _2009 : 4095u]), int(0u))).y)) * 512.0;
+    precise float _2060 = 1.0 / _2057;
+    precise float _2064 = _293 + _2060;
+    uint _2066 = uint(_2004);
+    uvec2 _2077 = uvec2(textureSize(sampler2D(_66[(_2066 <= 1048575u) ? _2066 : 1048575u], _71[(_2009 <= 4095u) ? _2009 : 4095u]), int(0u)));
+    uint _2078 = _2077.x;
+    uint _2081 = uint(_2004);
+    uvec2 _2092 = uvec2(textureSize(sampler2D(_66[(_2081 <= 1048575u) ? _2081 : 1048575u], _71[(_2009 <= 4095u) ? _2009 : 4095u]), int(0u)));
+    uint _2094 = _2092.y;
+    float _2096 = float(0);
+    precise float _2103 = _2096 / float(int(_2078));
+    precise float _2107 = _2036 + _2103;
+    float _2109 = float(0);
+    precise float _2116 = _2109 / float(int(_2094));
+    precise float _2120 = _2064 + _2116;
+    uint _2122 = uint(_2004);
+    float _2139 = float(1);
+    precise float _2146 = _2139 / float(int(_2078));
+    precise float _2150 = _2036 + _2146;
+    float _2152 = float(0);
+    precise float _2159 = _2152 / float(int(_2094));
+    precise float _2163 = _2064 + _2159;
+    uint _2165 = uint(_2004);
+    float _2182 = float(0);
+    precise float _2189 = _2182 / float(int(_2078));
+    precise float _2193 = _2036 + _2189;
+    float _2195 = float(1);
+    precise float _2202 = _2195 / float(int(_2094));
+    precise float _2206 = _2064 + _2202;
+    uint _2208 = uint(_2004);
+    float _2225 = float(1);
+    precise float _2232 = _2225 / float(int(_2078));
+    precise float _2236 = _2036 + _2232;
+    float _2238 = float(1);
+    precise float _2245 = _2238 / float(int(_2094));
+    precise float _2249 = _2064 + _2245;
+    uint _2251 = uint(_2004);
+    _31 _2269 = _34(_44._m6[0u])._m0[3u];
+    int _2273 = int(_2269._m0[0].x) & 1048575;
+    _31 _2275 = _34(_44._m6[0u])._m0[3u];
+    uint _2278 = _2275._m0[0].x >> 20u;
+    uint _2279 = uint(_2273);
+    precise float _2298 = float(int(uvec2(textureSize(sampler2D(_66[(_2279 <= 1048575u) ? _2279 : 1048575u], _71[(_2278 <= 4095u) ? _2278 : 4095u]), int(0u))).x)) * 512.0;
+    precise float _2301 = 1.0 / _2298;
+    precise float _2305 = _356 + _2301;
+    uint _2307 = uint(_2273);
+    precise float _2326 = float(int(uvec2(textureSize(sampler2D(_66[(_2307 <= 1048575u) ? _2307 : 1048575u], _71[(_2278 <= 4095u) ? _2278 : 4095u]), int(0u))).y)) * 512.0;
+    precise float _2329 = 1.0 / _2326;
+    precise float _2333 = _315 + _2329;
+    uint _2335 = uint(_2273);
+    uvec2 _2346 = uvec2(textureSize(sampler2D(_66[(_2335 <= 1048575u) ? _2335 : 1048575u], _71[(_2278 <= 4095u) ? _2278 : 4095u]), int(0u)));
+    uint _2347 = _2346.x;
+    uint _2350 = uint(_2273);
+    uvec2 _2361 = uvec2(textureSize(sampler2D(_66[(_2350 <= 1048575u) ? _2350 : 1048575u], _71[(_2278 <= 4095u) ? _2278 : 4095u]), int(0u)));
+    uint _2363 = _2361.y;
+    float _2365 = float(0);
+    precise float _2372 = _2365 / float(int(_2347));
+    precise float _2376 = _2305 + _2372;
+    float _2378 = float(0);
+    precise float _2385 = _2378 / float(int(_2363));
+    precise float _2389 = _2333 + _2385;
+    uint _2391 = uint(_2273);
+    float _2408 = float(1);
+    precise float _2415 = _2408 / float(int(_2347));
+    precise float _2419 = _2305 + _2415;
+    float _2421 = float(0);
+    precise float _2428 = _2421 / float(int(_2363));
+    precise float _2432 = _2333 + _2428;
+    uint _2434 = uint(_2273);
+    float _2451 = float(0);
+    precise float _2458 = _2451 / float(int(_2347));
+    precise float _2462 = _2305 + _2458;
+    float _2464 = float(1);
+    precise float _2471 = _2464 / float(int(_2363));
+    precise float _2475 = _2333 + _2471;
+    uint _2477 = uint(_2273);
+    float _2494 = float(1);
+    precise float _2501 = _2494 / float(int(_2347));
+    precise float _2505 = _2305 + _2501;
+    float _2507 = float(1);
+    precise float _2514 = _2507 / float(int(_2363));
+    precise float _2518 = _2333 + _2514;
+    uint _2520 = uint(_2273);
+    _31 _2538 = _34(_44._m6[0u])._m0[3u];
+    int _2542 = int(_2538._m0[0].x) & 1048575;
+    _31 _2544 = _34(_44._m6[0u])._m0[3u];
+    uint _2547 = _2544._m0[0].x >> 20u;
+    uint _2548 = uint(_2542);
+    precise float _2567 = float(int(uvec2(textureSize(sampler2D(_66[(_2548 <= 1048575u) ? _2548 : 1048575u], _71[(_2547 <= 4095u) ? _2547 : 4095u]), int(0u))).x)) * 512.0;
+    precise float _2570 = 1.0 / _2567;
+    precise float _2574 = _372 + _2570;
+    uint _2576 = uint(_2542);
+    precise float _2595 = float(int(uvec2(textureSize(sampler2D(_66[(_2576 <= 1048575u) ? _2576 : 1048575u], _71[(_2547 <= 4095u) ? _2547 : 4095u]), int(0u))).y)) * 512.0;
+    precise float _2598 = 1.0 / _2595;
+    precise float _2602 = _364 + _2598;
+    uint _2604 = uint(_2542);
+    uvec2 _2615 = uvec2(textureSize(sampler2D(_66[(_2604 <= 1048575u) ? _2604 : 1048575u], _71[(_2547 <= 4095u) ? _2547 : 4095u]), int(0u)));
+    uint _2616 = _2615.x;
+    uint _2619 = uint(_2542);
+    uvec2 _2630 = uvec2(textureSize(sampler2D(_66[(_2619 <= 1048575u) ? _2619 : 1048575u], _71[(_2547 <= 4095u) ? _2547 : 4095u]), int(0u)));
+    uint _2632 = _2630.y;
+    float _2634 = float(0);
+    precise float _2641 = _2634 / float(int(_2616));
+    precise float _2645 = _2574 + _2641;
+    float _2647 = float(0);
+    precise float _2654 = _2647 / float(int(_2632));
+    precise float _2658 = _2602 + _2654;
+    uint _2660 = uint(_2542);
+    float _2677 = float(1);
+    precise float _2684 = _2677 / float(int(_2616));
+    precise float _2688 = _2574 + _2684;
+    float _2690 = float(0);
+    precise float _2697 = _2690 / float(int(_2632));
+    precise float _2701 = _2602 + _2697;
+    uint _2703 = uint(_2542);
+    float _2720 = float(0);
+    precise float _2727 = _2720 / float(int(_2616));
+    precise float _2731 = _2574 + _2727;
+    float _2733 = float(1);
+    precise float _2740 = _2733 / float(int(_2632));
+    precise float _2744 = _2602 + _2740;
+    uint _2746 = uint(_2542);
+    float _2763 = float(1);
+    precise float _2770 = _2763 / float(int(_2616));
+    precise float _2774 = _2574 + _2770;
+    float _2776 = float(1);
+    precise float _2783 = _2776 / float(int(_2632));
+    precise float _2787 = _2602 + _2783;
+    uint _2789 = uint(_2542);
+    float _2807 = uintBitsToFloat(gl_SubgroupInvocationID);
+    int _2809 = floatBitsToInt(_2807) << 4;
+    _31 _2812 = _34(_44._m6[0u])._m0[2u];
+    int _2816 = _2809 + int(_2812._m0[3].x);
+    _31 _2826 = _34(_44._m6[0u])._m0[2u];
+    int _2830 = int(_2826._m0[3].y) + (int((uint(_2816) < uint(_2809)) ? 4294967295u : 0u) & 1);
+    uint _2831 = uint(_2816);
+    uint _2845 = _37(_44._m0)._m0[108u].x;
+    uint _2851 = _37(_44._m0)._m0[108u].y;
+    uint64_t _2863 = _10(((uint64_t(_2851) << 32u) | uint64_t(_2845)) + (uint64_t(((uint(_2830) << 2u) | (_2831 >> 30u)) & 1023u) * 16ul))._m0;
+    uvec4 _2869 = uvec4Pointer(_2863 + uint64_t(_2831 & 1073741823u)).value;
+    float _2874 = uintBitsToFloat(_2869.x);
+    float _2875 = uintBitsToFloat(_2869.y);
+    float _2876 = uintBitsToFloat(_2869.z);
+    float _2877 = uintBitsToFloat(_2869.w);
+    int _2880 = _2816 + 512;
+    uint _2888 = uint(_2880);
+    uint _2898 = _37(_44._m0)._m0[108u].x;
+    uint _2903 = _37(_44._m0)._m0[108u].y;
+    uint64_t _2913 = _10(((uint64_t(_2903) << 32u) | uint64_t(_2898)) + (uint64_t(((uint(_2830 + (int((uint(_2880) < uint(_2816)) ? 4294967295u : 0u) & 1)) << 2u) | (_2888 >> 30u)) & 1023u) * 16ul))._m0;
+    uvec4 _2918 = uvec4Pointer(_2913 + uint64_t(_2888 & 1073741823u)).value;
+    float _2923 = uintBitsToFloat(_2918.x);
+    float _2924 = uintBitsToFloat(_2918.y);
+    float _2925 = uintBitsToFloat(_2918.z);
+    float _2926 = uintBitsToFloat(_2918.w);
+    int _2928 = _2816 + 1024;
+    uint _2936 = uint(_2928);
+    uint _2946 = _37(_44._m0)._m0[108u].x;
+    uint _2951 = _37(_44._m0)._m0[108u].y;
+    uint64_t _2961 = _10(((uint64_t(_2951) << 32u) | uint64_t(_2946)) + (uint64_t(((uint(_2830 + (int((uint(_2928) < uint(_2816)) ? 4294967295u : 0u) & 1)) << 2u) | (_2936 >> 30u)) & 1023u) * 16ul))._m0;
+    uvec4 _2966 = uvec4Pointer(_2961 + uint64_t(_2936 & 1073741823u)).value;
+    float _2971 = uintBitsToFloat(_2966.x);
+    float _2972 = uintBitsToFloat(_2966.y);
+    float _2973 = uintBitsToFloat(_2966.z);
+    float _2974 = uintBitsToFloat(_2966.w);
+    int _2977 = _2816 + 1536;
+    uint _2985 = uint(_2977);
+    uint _2995 = _37(_44._m0)._m0[108u].x;
+    uint _3000 = _37(_44._m0)._m0[108u].y;
+    uint64_t _3010 = _10(((uint64_t(_3000) << 32u) | uint64_t(_2995)) + (uint64_t(((uint(_2830 + (int((uint(_2977) < uint(_2816)) ? 4294967295u : 0u) & 1)) << 2u) | (_2985 >> 30u)) & 1023u) * 16ul))._m0;
+    uvec4 _3015 = uvec4Pointer(_3010 + uint64_t(_2985 & 1073741823u)).value;
+    float _3020 = uintBitsToFloat(_3015.x);
+    float _3021 = uintBitsToFloat(_3015.y);
+    float _3022 = uintBitsToFloat(_3015.z);
+    float _3023 = uintBitsToFloat(_3015.w);
+    uint _3034 = gl_LocalInvocationID.x >> 5u;
+    uint _3038 = gl_SubgroupInvocationID >> 2u;
+    int _3039 = ((int(_215) * 144) + _272) * 2;
+    int _3040 = ((int(_229) * 144) + _274) * 2;
+    int _3041 = ((int(_246) * 144) + _280) * 2;
+    int _3048 = (floatBitsToInt(_2807) * 2) & 6;
+    precise float _3052 = textureGather(nonuniformEXT(sampler2D(_66[(_2122 <= 1048575u) ? _2122 : 1048575u], _71[(_2009 <= 4095u) ? _2009 : 4095u])), vec2(_2107, _2120), int(2u)).w * 0.0721435546875;
+    precise float _3055 = textureGather(nonuniformEXT(sampler2D(_66[(_2165 <= 1048575u) ? _2165 : 1048575u], _71[(_2009 <= 4095u) ? _2009 : 4095u])), vec2(_2150, _2163), int(2u)).w * 0.0721435546875;
+    precise float _3058 = textureGather(nonuniformEXT(sampler2D(_66[(_2208 <= 1048575u) ? _2208 : 1048575u], _71[(_2009 <= 4095u) ? _2009 : 4095u])), vec2(_2193, _2206), int(2u)).w * 0.0721435546875;
+    precise float _3061 = textureGather(nonuniformEXT(sampler2D(_66[(_2251 <= 1048575u) ? _2251 : 1048575u], _71[(_2009 <= 4095u) ? _2009 : 4095u])), vec2(_2236, _2249), int(2u)).w * 0.0721435546875;
+    precise float _3064 = textureGather(nonuniformEXT(sampler2D(_66[(_2477 <= 1048575u) ? _2477 : 1048575u], _71[(_2278 <= 4095u) ? _2278 : 4095u])), vec2(_2462, _2475), int(2u)).w * 0.0721435546875;
+    precise float _3067 = textureGather(nonuniformEXT(sampler2D(_66[(_2520 <= 1048575u) ? _2520 : 1048575u], _71[(_2278 <= 4095u) ? _2278 : 4095u])), vec2(_2505, _2518), int(2u)).w * 0.0721435546875;
+    precise float _3070 = textureGather(nonuniformEXT(sampler2D(_66[(_2391 <= 1048575u) ? _2391 : 1048575u], _71[(_2278 <= 4095u) ? _2278 : 4095u])), vec2(_2376, _2389), int(2u)).w * 0.0721435546875;
+    precise float _3073 = textureGather(nonuniformEXT(sampler2D(_66[(_2434 <= 1048575u) ? _2434 : 1048575u], _71[(_2278 <= 4095u) ? _2278 : 4095u])), vec2(_2419, _2432), int(2u)).w * 0.0721435546875;
+    precise float _3076 = textureGather(nonuniformEXT(sampler2D(_66[(_2746 <= 1048575u) ? _2746 : 1048575u], _71[(_2547 <= 4095u) ? _2547 : 4095u])), vec2(_2731, _2744), int(2u)).w * 0.0721435546875;
+    precise float _3079 = textureGather(nonuniformEXT(sampler2D(_66[(_2789 <= 1048575u) ? _2789 : 1048575u], _71[(_2547 <= 4095u) ? _2547 : 4095u])), vec2(_2774, _2787), int(2u)).w * 0.0721435546875;
+    precise float _3082 = textureGather(nonuniformEXT(sampler2D(_66[(_2660 <= 1048575u) ? _2660 : 1048575u], _71[(_2547 <= 4095u) ? _2547 : 4095u])), vec2(_2645, _2658), int(2u)).w * 0.0721435546875;
+    precise float _3085 = textureGather(nonuniformEXT(sampler2D(_66[(_2703 <= 1048575u) ? _2703 : 1048575u], _71[(_2547 <= 4095u) ? _2547 : 4095u])), vec2(_2688, _2701), int(2u)).w * 0.0721435546875;
+    _55[uint(_3039) >> 2u] = packHalf2x16(vec2(fma(textureGather(nonuniformEXT(sampler2D(_66[(_1315 <= 1048575u) ? _1315 : 1048575u], _71[(_1202 <= 4095u) ? _1202 : 4095u])), vec2(_1300, _1313), int(1u)).w, 0.71484375, fma(textureGather(nonuniformEXT(sampler2D(_66[(_506 <= 1048575u) ? _506 : 1048575u], _71[(_389 <= 4095u) ? _389 : 4095u])), vec2(_491, _504)).w, 0.2125244140625, _3052)), fma(textureGather(nonuniformEXT(sampler2D(_66[(_1358 <= 1048575u) ? _1358 : 1048575u], _71[(_1202 <= 4095u) ? _1202 : 4095u])), vec2(_1343, _1356), int(1u)).w, 0.71484375, fma(textureGather(nonuniformEXT(sampler2D(_66[(_551 <= 1048575u) ? _551 : 1048575u], _71[(_389 <= 4095u) ? _389 : 4095u])), vec2(_536, _549)).w, 0.2125244140625, _3055))));
+    _55[uint(_3039 + 144) >> 2u] = packHalf2x16(vec2(fma(textureGather(nonuniformEXT(sampler2D(_66[(_1401 <= 1048575u) ? _1401 : 1048575u], _71[(_1202 <= 4095u) ? _1202 : 4095u])), vec2(_1386, _1399), int(1u)).w, 0.71484375, fma(textureGather(nonuniformEXT(sampler2D(_66[(_594 <= 1048575u) ? _594 : 1048575u], _71[(_389 <= 4095u) ? _389 : 4095u])), vec2(_579, _592)).w, 0.2125244140625, _3058)), fma(textureGather(nonuniformEXT(sampler2D(_66[(_1444 <= 1048575u) ? _1444 : 1048575u], _71[(_1202 <= 4095u) ? _1202 : 4095u])), vec2(_1429, _1442), int(1u)).w, 0.71484375, fma(textureGather(nonuniformEXT(sampler2D(_66[(_637 <= 1048575u) ? _637 : 1048575u], _71[(_389 <= 4095u) ? _389 : 4095u])), vec2(_622, _635)).w, 0.2125244140625, _3061))));
+    _55[uint(_3040) >> 2u] = packHalf2x16(vec2(fma(textureGather(nonuniformEXT(sampler2D(_66[(_1584 <= 1048575u) ? _1584 : 1048575u], _71[(_1471 <= 4095u) ? _1471 : 4095u])), vec2(_1569, _1582), int(1u)).w, 0.71484375, fma(textureGather(nonuniformEXT(sampler2D(_66[(_777 <= 1048575u) ? _777 : 1048575u], _71[(_664 <= 4095u) ? _664 : 4095u])), vec2(_762, _775)).w, 0.2125244140625, _3070)), fma(textureGather(nonuniformEXT(sampler2D(_66[(_1627 <= 1048575u) ? _1627 : 1048575u], _71[(_1471 <= 4095u) ? _1471 : 4095u])), vec2(_1612, _1625), int(1u)).w, 0.71484375, fma(textureGather(nonuniformEXT(sampler2D(_66[(_820 <= 1048575u) ? _820 : 1048575u], _71[(_664 <= 4095u) ? _664 : 4095u])), vec2(_805, _818)).w, 0.2125244140625, _3073))));
+    _55[uint(_3040 + 144) >> 2u] = packHalf2x16(vec2(fma(textureGather(nonuniformEXT(sampler2D(_66[(_1670 <= 1048575u) ? _1670 : 1048575u], _71[(_1471 <= 4095u) ? _1471 : 4095u])), vec2(_1655, _1668), int(1u)).w, 0.71484375, fma(textureGather(nonuniformEXT(sampler2D(_66[(_863 <= 1048575u) ? _863 : 1048575u], _71[(_664 <= 4095u) ? _664 : 4095u])), vec2(_848, _861)).w, 0.2125244140625, _3064)), fma(textureGather(nonuniformEXT(sampler2D(_66[(_1713 <= 1048575u) ? _1713 : 1048575u], _71[(_1471 <= 4095u) ? _1471 : 4095u])), vec2(_1698, _1711), int(1u)).w, 0.71484375, fma(textureGather(nonuniformEXT(sampler2D(_66[(_906 <= 1048575u) ? _906 : 1048575u], _71[(_664 <= 4095u) ? _664 : 4095u])), vec2(_891, _904)).w, 0.2125244140625, _3067))));
+    _55[uint(_3041) >> 2u] = packHalf2x16(vec2(fma(textureGather(nonuniformEXT(sampler2D(_66[(_1853 <= 1048575u) ? _1853 : 1048575u], _71[(_1740 <= 4095u) ? _1740 : 4095u])), vec2(_1838, _1851), int(1u)).w, 0.71484375, fma(textureGather(nonuniformEXT(sampler2D(_66[(_1046 <= 1048575u) ? _1046 : 1048575u], _71[(_933 <= 4095u) ? _933 : 4095u])), vec2(_1031, _1044)).w, 0.2125244140625, _3082)), fma(textureGather(nonuniformEXT(sampler2D(_66[(_1896 <= 1048575u) ? _1896 : 1048575u], _71[(_1740 <= 4095u) ? _1740 : 4095u])), vec2(_1881, _1894), int(1u)).w, 0.71484375, fma(textureGather(nonuniformEXT(sampler2D(_66[(_1089 <= 1048575u) ? _1089 : 1048575u], _71[(_933 <= 4095u) ? _933 : 4095u])), vec2(_1074, _1087)).w, 0.2125244140625, _3085))));
+    _55[uint(_3041 + 144) >> 2u] = packHalf2x16(vec2(fma(textureGather(nonuniformEXT(sampler2D(_66[(_1939 <= 1048575u) ? _1939 : 1048575u], _71[(_1740 <= 4095u) ? _1740 : 4095u])), vec2(_1924, _1937), int(1u)).w, 0.71484375, fma(textureGather(nonuniformEXT(sampler2D(_66[(_1132 <= 1048575u) ? _1132 : 1048575u], _71[(_933 <= 4095u) ? _933 : 4095u])), vec2(_1117, _1130)).w, 0.2125244140625, _3076)), fma(textureGather(nonuniformEXT(sampler2D(_66[(_1982 <= 1048575u) ? _1982 : 1048575u], _71[(_1740 <= 4095u) ? _1740 : 4095u])), vec2(_1967, _1980), int(1u)).w, 0.71484375, fma(textureGather(nonuniformEXT(sampler2D(_66[(_1175 <= 1048575u) ? _1175 : 1048575u], _71[(_933 <= 4095u) ? _933 : 4095u])), vec2(_1160, _1173)).w, 0.2125244140625, _3079))));
+    if (!(gl_LocalInvocationID.x >= 109u))
+    {
+        int _3242 = floatBitsToInt(_180) + 384;
+        int _3243 = _3242 * (-1925330167);
+        _192 _3245;
+        umulExtended(uint(_3242), 2369637129u, _3245._m1, _3245._m0);
+        uint _3254 = uint(int(_3245._m1) + int(uint(_3243) < uint(_3243))) >> 4u;
+        int _3261 = ((int(_3254) * (-29)) + _3242) * 2;
+        precise float _3270 = float(((int(_3254) * 2) + _227) + (-5)) + 1.0;
+        _31 _3276 = _34(_44._m6[0u])._m0[0u];
+        precise float _3281 = _3270 * uintBitsToFloat(_3276._m0[3].y);
+        precise float _3284 = float(((_271 * 6) + _3261) + (-5)) + 1.0;
+        _31 _3287 = _34(_44._m6[0u])._m0[0u];
+        precise float _3292 = _3284 * uintBitsToFloat(_3287._m0[3].x);
+        _31 _3295 = _34(_44._m6[0u])._m0[3u];
+        int _3299 = int(_3295._m0[0].x) & 1048575;
+        _31 _3301 = _34(_44._m6[0u])._m0[3u];
+        uint _3304 = _3301._m0[0].x >> 20u;
+        uint _3305 = uint(_3299);
+        precise float _3324 = float(int(uvec2(textureSize(sampler2D(_66[(_3305 <= 1048575u) ? _3305 : 1048575u], _71[(_3304 <= 4095u) ? _3304 : 4095u]), int(0u))).x)) * 512.0;
+        precise float _3327 = 1.0 / _3324;
+        precise float _3331 = _3292 + _3327;
+        uint _3333 = uint(_3299);
+        precise float _3352 = float(int(uvec2(textureSize(sampler2D(_66[(_3333 <= 1048575u) ? _3333 : 1048575u], _71[(_3304 <= 4095u) ? _3304 : 4095u]), int(0u))).y)) * 512.0;
+        precise float _3355 = 1.0 / _3352;
+        precise float _3359 = _3281 + _3355;
+        uint _3361 = uint(_3299);
+        uvec2 _3372 = uvec2(textureSize(sampler2D(_66[(_3361 <= 1048575u) ? _3361 : 1048575u], _71[(_3304 <= 4095u) ? _3304 : 4095u]), int(0u)));
+        uint _3373 = _3372.x;
+        uint _3376 = uint(_3299);
+        uvec2 _3387 = uvec2(textureSize(sampler2D(_66[(_3376 <= 1048575u) ? _3376 : 1048575u], _71[(_3304 <= 4095u) ? _3304 : 4095u]), int(0u)));
+        uint _3389 = _3387.y;
+        float _3391 = float(0);
+        precise float _3398 = _3391 / float(int(_3373));
+        precise float _3402 = _3331 + _3398;
+        float _3404 = float(0);
+        precise float _3411 = _3404 / float(int(_3389));
+        precise float _3415 = _3359 + _3411;
+        uint _3417 = uint(_3299);
+        float _3434 = float(1);
+        precise float _3441 = _3434 / float(int(_3373));
+        precise float _3445 = _3331 + _3441;
+        float _3447 = float(0);
+        precise float _3454 = _3447 / float(int(_3389));
+        precise float _3458 = _3359 + _3454;
+        uint _3460 = uint(_3299);
+        float _3477 = float(0);
+        precise float _3484 = _3477 / float(int(_3373));
+        precise float _3488 = _3331 + _3484;
+        float _3490 = float(1);
+        precise float _3497 = _3490 / float(int(_3389));
+        precise float _3501 = _3359 + _3497;
+        uint _3503 = uint(_3299);
+        float _3520 = float(1);
+        precise float _3527 = _3520 / float(int(_3373));
+        precise float _3531 = _3331 + _3527;
+        float _3533 = float(1);
+        precise float _3540 = _3533 / float(int(_3389));
+        precise float _3544 = _3359 + _3540;
+        uint _3546 = uint(_3299);
+        _31 _3564 = _34(_44._m6[0u])._m0[3u];
+        int _3568 = int(_3564._m0[0].x) & 1048575;
+        _31 _3570 = _34(_44._m6[0u])._m0[3u];
+        uint _3573 = _3570._m0[0].x >> 20u;
+        uint _3574 = uint(_3568);
+        precise float _3593 = float(int(uvec2(textureSize(sampler2D(_66[(_3574 <= 1048575u) ? _3574 : 1048575u], _71[(_3573 <= 4095u) ? _3573 : 4095u]), int(0u))).x)) * 512.0;
+        precise float _3596 = 1.0 / _3593;
+        precise float _3600 = _3292 + _3596;
+        uint _3602 = uint(_3568);
+        precise float _3621 = float(int(uvec2(textureSize(sampler2D(_66[(_3602 <= 1048575u) ? _3602 : 1048575u], _71[(_3573 <= 4095u) ? _3573 : 4095u]), int(0u))).y)) * 512.0;
+        precise float _3624 = 1.0 / _3621;
+        precise float _3628 = _3281 + _3624;
+        uint _3630 = uint(_3568);
+        uvec2 _3641 = uvec2(textureSize(sampler2D(_66[(_3630 <= 1048575u) ? _3630 : 1048575u], _71[(_3573 <= 4095u) ? _3573 : 4095u]), int(0u)));
+        uint _3642 = _3641.x;
+        uint _3645 = uint(_3568);
+        uvec2 _3656 = uvec2(textureSize(sampler2D(_66[(_3645 <= 1048575u) ? _3645 : 1048575u], _71[(_3573 <= 4095u) ? _3573 : 4095u]), int(0u)));
+        uint _3658 = _3656.y;
+        float _3660 = float(0);
+        precise float _3667 = _3660 / float(int(_3642));
+        precise float _3671 = _3600 + _3667;
+        float _3673 = float(0);
+        precise float _3680 = _3673 / float(int(_3658));
+        precise float _3684 = _3628 + _3680;
+        uint _3686 = uint(_3568);
+        float _3703 = float(1);
+        precise float _3710 = _3703 / float(int(_3642));
+        precise float _3714 = _3600 + _3710;
+        float _3716 = float(0);
+        precise float _3723 = _3716 / float(int(_3658));
+        precise float _3727 = _3628 + _3723;
+        uint _3729 = uint(_3568);
+        float _3746 = float(0);
+        precise float _3753 = _3746 / float(int(_3642));
+        precise float _3757 = _3600 + _3753;
+        float _3759 = float(1);
+        precise float _3766 = _3759 / float(int(_3658));
+        precise float _3770 = _3628 + _3766;
+        uint _3772 = uint(_3568);
+        float _3789 = float(1);
+        precise float _3796 = _3789 / float(int(_3642));
+        precise float _3800 = _3600 + _3796;
+        float _3802 = float(1);
+        precise float _3809 = _3802 / float(int(_3658));
+        precise float _3813 = _3628 + _3809;
+        uint _3815 = uint(_3568);
+        _31 _3833 = _34(_44._m6[0u])._m0[3u];
+        int _3837 = int(_3833._m0[0].x) & 1048575;
+        _31 _3839 = _34(_44._m6[0u])._m0[3u];
+        uint _3842 = _3839._m0[0].x >> 20u;
+        uint _3843 = uint(_3837);
+        precise float _3862 = float(int(uvec2(textureSize(sampler2D(_66[(_3843 <= 1048575u) ? _3843 : 1048575u], _71[(_3842 <= 4095u) ? _3842 : 4095u]), int(0u))).x)) * 512.0;
+        precise float _3865 = 1.0 / _3862;
+        precise float _3869 = _3292 + _3865;
+        uint _3871 = uint(_3837);
+        precise float _3890 = float(int(uvec2(textureSize(sampler2D(_66[(_3871 <= 1048575u) ? _3871 : 1048575u], _71[(_3842 <= 4095u) ? _3842 : 4095u]), int(0u))).y)) * 512.0;
+        precise float _3893 = 1.0 / _3890;
+        precise float _3897 = _3281 + _3893;
+        uint _3899 = uint(_3837);
+        uvec2 _3910 = uvec2(textureSize(sampler2D(_66[(_3899 <= 1048575u) ? _3899 : 1048575u], _71[(_3842 <= 4095u) ? _3842 : 4095u]), int(0u)));
+        uint _3911 = _3910.x;
+        uint _3914 = uint(_3837);
+        uvec2 _3925 = uvec2(textureSize(sampler2D(_66[(_3914 <= 1048575u) ? _3914 : 1048575u], _71[(_3842 <= 4095u) ? _3842 : 4095u]), int(0u)));
+        uint _3927 = _3925.y;
+        float _3929 = float(0);
+        precise float _3936 = _3929 / float(int(_3911));
+        precise float _3940 = _3869 + _3936;
+        float _3942 = float(0);
+        precise float _3949 = _3942 / float(int(_3927));
+        precise float _3953 = _3897 + _3949;
+        uint _3955 = uint(_3837);
+        float _3972 = float(1);
+        precise float _3979 = _3972 / float(int(_3911));
+        precise float _3983 = _3869 + _3979;
+        float _3985 = float(0);
+        precise float _3992 = _3985 / float(int(_3927));
+        precise float _3996 = _3897 + _3992;
+        uint _3998 = uint(_3837);
+        float _4015 = float(0);
+        precise float _4022 = _4015 / float(int(_3911));
+        precise float _4026 = _3869 + _4022;
+        float _4028 = float(1);
+        precise float _4035 = _4028 / float(int(_3927));
+        precise float _4039 = _3897 + _4035;
+        uint _4041 = uint(_3837);
+        float _4058 = float(1);
+        precise float _4065 = _4058 / float(int(_3911));
+        precise float _4069 = _3869 + _4065;
+        float _4071 = float(1);
+        precise float _4078 = _4071 / float(int(_3927));
+        precise float _4082 = _3897 + _4078;
+        uint _4084 = uint(_3837);
+        int _4104 = ((int(_3254) * 144) + _3261) * 2;
+        precise float _4106 = textureGather(nonuniformEXT(sampler2D(_66[(_3955 <= 1048575u) ? _3955 : 1048575u], _71[(_3842 <= 4095u) ? _3842 : 4095u])), vec2(_3940, _3953), int(2u)).w * 0.0721435546875;
+        precise float _4109 = textureGather(nonuniformEXT(sampler2D(_66[(_3998 <= 1048575u) ? _3998 : 1048575u], _71[(_3842 <= 4095u) ? _3842 : 4095u])), vec2(_3983, _3996), int(2u)).w * 0.0721435546875;
+        precise float _4112 = textureGather(nonuniformEXT(sampler2D(_66[(_4041 <= 1048575u) ? _4041 : 1048575u], _71[(_3842 <= 4095u) ? _3842 : 4095u])), vec2(_4026, _4039), int(2u)).w * 0.0721435546875;
+        precise float _4115 = textureGather(nonuniformEXT(sampler2D(_66[(_4084 <= 1048575u) ? _4084 : 1048575u], _71[(_3842 <= 4095u) ? _3842 : 4095u])), vec2(_4069, _4082), int(2u)).w * 0.0721435546875;
+        _55[uint(_4104) >> 2u] = packHalf2x16(vec2(fma(textureGather(nonuniformEXT(sampler2D(_66[(_3686 <= 1048575u) ? _3686 : 1048575u], _71[(_3573 <= 4095u) ? _3573 : 4095u])), vec2(_3671, _3684), int(1u)).w, 0.71484375, fma(textureGather(nonuniformEXT(sampler2D(_66[(_3417 <= 1048575u) ? _3417 : 1048575u], _71[(_3304 <= 4095u) ? _3304 : 4095u])), vec2(_3402, _3415)).w, 0.2125244140625, _4106)), fma(textureGather(nonuniformEXT(sampler2D(_66[(_3729 <= 1048575u) ? _3729 : 1048575u], _71[(_3573 <= 4095u) ? _3573 : 4095u])), vec2(_3714, _3727), int(1u)).w, 0.71484375, fma(textureGather(nonuniformEXT(sampler2D(_66[(_3460 <= 1048575u) ? _3460 : 1048575u], _71[(_3304 <= 4095u) ? _3304 : 4095u])), vec2(_3445, _3458)).w, 0.2125244140625, _4109))));
+        _55[uint(_4104 + 144) >> 2u] = packHalf2x16(vec2(fma(textureGather(nonuniformEXT(sampler2D(_66[(_3772 <= 1048575u) ? _3772 : 1048575u], _71[(_3573 <= 4095u) ? _3573 : 4095u])), vec2(_3757, _3770), int(1u)).w, 0.71484375, fma(textureGather(nonuniformEXT(sampler2D(_66[(_3503 <= 1048575u) ? _3503 : 1048575u], _71[(_3304 <= 4095u) ? _3304 : 4095u])), vec2(_3488, _3501)).w, 0.2125244140625, _4112)), fma(textureGather(nonuniformEXT(sampler2D(_66[(_3815 <= 1048575u) ? _3815 : 1048575u], _71[(_3573 <= 4095u) ? _3573 : 4095u])), vec2(_3800, _3813), int(1u)).w, 0.71484375, fma(textureGather(nonuniformEXT(sampler2D(_66[(_3546 <= 1048575u) ? _3546 : 1048575u], _71[(_3304 <= 4095u) ? _3304 : 4095u])), vec2(_3531, _3544)).w, 0.2125244140625, _4115))));
+    }
+    groupMemoryBarrier();
+    barrier();
+    int _7142 = floatBitsToInt(_2807) & 15;
+    int _7145 = _7142 + 16;
+    int _7148 = int(gl_SubgroupInvocationID >> 4u) + (int(_3034) * 8);
+    _31 _7158 = _34(_44._m6[0u])._m0[1u];
+    _31 _7163 = _34(_44._m6[0u])._m0[1u];
+    precise float _7169 = fma(float(uint(_7145)), uintBitsToFloat(_7158._m0[2].x), uintBitsToFloat(_7163._m0[2].z));
+    _31 _7194 = _34(_44._m6[0u])._m0[1u];
+    _31 _7198 = _34(_44._m6[0u])._m0[1u];
+    precise float _7204 = fma(float(uint(_7142)), uintBitsToFloat(_7194._m0[2].x), uintBitsToFloat(_7198._m0[2].z));
+    _31 _7292 = _34(_44._m6[0u])._m0[1u];
+    _31 _7297 = _34(_44._m6[0u])._m0[1u];
+    precise float _7303 = fma(float(uint(_7148)), uintBitsToFloat(_7292._m0[2].y), uintBitsToFloat(_7297._m0[2].w));
+    float _7319 = floor(_7303);
+    uint _7336 = isnan(_7319) ? 0u : uint((_7319 >= 4294967296.0) ? (-1) : ((_7319 < 0.0) ? 0 : int(uint(_7319))));
+    precise float _7401 = _7303 + (-floor(_7303));
+    bool _7439 = _7336 > 30u;
+    float _7477 = floor(_7204);
+    uint _7491 = isnan(_7477) ? 0u : uint((_7477 >= 4294967296.0) ? (-1) : ((_7477 < 0.0) ? 0 : int(uint(_7477))));
+    float _7529 = (!_7439) ? _7401 : 1.0;
+    int _7566 = _7148 + 2;
+    int _7678 = _7142 + 32;
+    int _7679 = _7148 + 4;
+    int _7680 = _7142 + 48;
+    int _7681 = _7148 + 6;
+    precise float _7687 = _7204 + (-floor(_7204));
+    _31 _7690 = _34(_44._m6[0u])._m0[1u];
+    _31 _7694 = _34(_44._m6[0u])._m0[1u];
+    precise float _7700 = fma(float(uint(_7566)), uintBitsToFloat(_7690._m0[2].y), uintBitsToFloat(_7694._m0[2].w));
+    bool _7703 = _7491 > 62u;
+    float _7720 = (!_7703) ? _7687 : 1.0;
+    _31 _7722 = _34(_44._m6[0u])._m0[1u];
+    _31 _7726 = _34(_44._m6[0u])._m0[1u];
+    precise float _7732 = fma(float(uint(_7678)), uintBitsToFloat(_7722._m0[2].x), uintBitsToFloat(_7726._m0[2].z));
+    _31 _7735 = _34(_44._m6[0u])._m0[1u];
+    _31 _7739 = _34(_44._m6[0u])._m0[1u];
+    precise float _7745 = fma(float(uint(_7679)), uintBitsToFloat(_7735._m0[2].y), uintBitsToFloat(_7739._m0[2].w));
+    _31 _7748 = _34(_44._m6[0u])._m0[1u];
+    _31 _7752 = _34(_44._m6[0u])._m0[1u];
+    precise float _7758 = fma(float(uint(_7680)), uintBitsToFloat(_7748._m0[2].x), uintBitsToFloat(_7752._m0[2].z));
+    _31 _7761 = _34(_44._m6[0u])._m0[1u];
+    _31 _7765 = _34(_44._m6[0u])._m0[1u];
+    precise float _7771 = fma(float(uint(_7681)), uintBitsToFloat(_7761._m0[2].y), uintBitsToFloat(_7765._m0[2].w));
+    float _7778 = floor(_7169);
+    uint _7792 = isnan(_7778) ? 0u : uint((_7778 >= 4294967296.0) ? (-1) : ((_7778 < 0.0) ? 0 : int(uint(_7778))));
+    float _7802 = floor(_7732);
+    uint _7816 = isnan(_7802) ? 0u : uint((_7802 >= 4294967296.0) ? (-1) : ((_7802 < 0.0) ? 0 : int(uint(_7802))));
+    float _7826 = floor(_7700);
+    uint _7840 = isnan(_7826) ? 0u : uint((_7826 >= 4294967296.0) ? (-1) : ((_7826 < 0.0) ? 0 : int(uint(_7826))));
+    float _7846 = floor(_7745);
+    uint _7860 = isnan(_7846) ? 0u : uint((_7846 >= 4294967296.0) ? (-1) : ((_7846 < 0.0) ? 0 : int(uint(_7846))));
+    float _7870 = floor(_7758);
+    uint _7884 = isnan(_7870) ? 0u : uint((_7870 >= 4294967296.0) ? (-1) : ((_7870 < 0.0) ? 0 : int(uint(_7870))));
+    float _7886 = floor(_7771);
+    uint _7900 = isnan(_7886) ? 0u : uint((_7886 >= 4294967296.0) ? (-1) : ((_7886 < 0.0) ? 0 : int(uint(_7886))));
+    precise float _7906 = _7169 + (-floor(_7169));
+    net_layers();
+    groupMemoryBarrier();
+    barrier();
+    bool _7908 = _7792 > 62u;
+    int _7912 = (!_7439) ? int(_7336) : 30;
+    float _7914 = (!_7908) ? _7906 : 1.0;
+    int _7918 = (!_7908) ? int(_7792) : 62;
+    bool _7919 = _7816 > 62u;
+    int _7922 = (!_7703) ? int(_7491) : 62;
+    bool _7923 = _7840 > 30u;
+    bool _7924 = _7860 > 30u;
+    bool _7925 = _7884 > 62u;
+    bool _7926 = _7900 > 30u;
+    int _7929 = (!_7919) ? int(_7816) : 62;
+    int _7932 = (!_7923) ? int(_7840) : 30;
+    int _7935 = (!_7924) ? int(_7860) : 30;
+    int _7940 = (!_7925) ? int(_7884) : 62;
+    int _7945 = (!_7926) ? int(_7900) : 30;
+    int _7960 = ((_7912 * 88) + _7918) * 2;
+    int _7961 = ((_7912 * 88) + _7922) * 2;
+    uint _7982 = bitfieldExtract(_55[uint(_7960) >> 2u], int(uint((_7960 & 3) << 3)), int(16u));
+    int _7983 = ((_7932 * 88) + _7918) * 2;
+    int _7987 = ((_7932 * 88) + _7922) * 2;
+    int _7990 = _7960 + 176;
+    uint _7999 = bitfieldExtract(_55[uint(_7990) >> 2u], int(uint((_7990 & 3) << 3)), int(16u));
+    int _8002 = ((_7945 * 88) + _7918) * 2;
+    uint _8011 = bitfieldExtract(_55[uint(_7961) >> 2u], int(uint((_7961 & 3) << 3)), int(16u));
+    _31 _8014 = _34(_44._m6[0u])._m0[1u];
+    int _8020 = (floatBitsToInt(_187) * int(_8014._m0[1].z)) + _7142;
+    _31 _8025 = _34(_44._m6[0u])._m0[1u];
+    int _8031 = (floatBitsToInt(_187) * int(_8025._m0[1].z)) + _7145;
+    int _8032 = _7961 + 176;
+    uint _8041 = bitfieldExtract(_55[uint(_8032) >> 2u], int(uint((_8032 & 3) << 3)), int(16u));
+    _31 _8043 = _34(_44._m6[0u])._m0[1u];
+    int _8049 = (floatBitsToInt(_187) * int(_8043._m0[1].z)) + _7678;
+    _31 _8054 = _34(_44._m6[0u])._m0[1u];
+    int _8060 = (floatBitsToInt(_187) * int(_8054._m0[1].z)) + _7680;
+    int _8061 = _7960 + 2;
+    uint _8070 = bitfieldExtract(_55[uint(_8061) >> 2u], int(uint((_8061 & 3) << 3)), int(16u));
+    int _8074 = ((_7935 * 88) + _7922) * 2;
+    int _8077 = _7960 + 178;
+    uint _8086 = bitfieldExtract(_55[uint(_8077) >> 2u], int(uint((_8077 & 3) << 3)), int(16u));
+    _31 _8089 = _34(_44._m6[0u])._m0[1u];
+    precise float _8094 = 0.5 * uintBitsToFloat(_8089._m0[3].z);
+    int _8099 = ((_7945 * 88) + _7922) * 2;
+    int _8100 = _7961 + 2;
+    uint _8109 = bitfieldExtract(_55[uint(_8100) >> 2u], int(uint((_8100 & 3) << 3)), int(16u));
+    precise float _8118 = _7732 + (-floor(_7732));
+    _31 _8121 = _34(_44._m6[0u])._m0[1u];
+    precise float _8127 = fma(float(uint(_8020)), uintBitsToFloat(_8121._m0[3].z), _8094);
+    int _8129 = _7961 + 178;
+    uint _8138 = bitfieldExtract(_55[uint(_8129) >> 2u], int(uint((_8129 & 3) << 3)), int(16u));
+    _31 _8140 = _34(_44._m6[0u])._m0[1u];
+    precise float _8146 = fma(float(uint(_8031)), uintBitsToFloat(_8140._m0[3].z), _8094);
+    _31 _8149 = _34(_44._m6[0u])._m0[1u];
+    precise float _8155 = fma(float(uint(_8049)), uintBitsToFloat(_8149._m0[3].z), _8094);
+    _31 _8158 = _34(_44._m6[0u])._m0[1u];
+    precise float _8164 = fma(float(uint(_8060)), uintBitsToFloat(_8158._m0[3].z), _8094);
+    uint _8174 = bitfieldExtract(_55[uint(_7983) >> 2u], int(uint((_7983 & 3) << 3)), int(16u));
+    precise float _8180 = _7758 + (-floor(_7758));
+    int _8182 = _7983 + 176;
+    uint _8191 = bitfieldExtract(_55[uint(_8182) >> 2u], int(uint((_8182 & 3) << 3)), int(16u));
+    int _8192 = _7983 + 2;
+    uint _8201 = bitfieldExtract(_55[uint(_8192) >> 2u], int(uint((_8192 & 3) << 3)), int(16u));
+    int _8215 = ((int(bitfieldExtract(_7982, int(0u), int(8u))) | (int(bitfieldExtract(_7982, int(8u), int(8u))) << 8)) | (int(bitfieldExtract(_7999, int(0u), int(8u))) << 16)) | (int(bitfieldExtract(_7999, int(8u), int(8u))) << 24);
+    int _8216 = _7983 + 178;
+    uint _8225 = bitfieldExtract(_55[uint(_8216) >> 2u], int(uint((_8216 & 3) << 3)), int(16u));
+    uint _8234 = bitfieldExtract(_55[uint(_7987) >> 2u], int(uint((_7987 & 3) << 3)), int(16u));
+    int _8267 = ((_7935 * 88) + _7918) * 2;
+    int _8281 = ((int(bitfieldExtract(_8011, int(0u), int(8u))) | (int(bitfieldExtract(_8011, int(8u), int(8u))) << 8)) | (int(bitfieldExtract(_8041, int(0u), int(8u))) << 16)) | (int(bitfieldExtract(_8041, int(8u), int(8u))) << 24);
+    int _8282 = _7987 + 176;
+    uint _8291 = bitfieldExtract(_55[uint(_8282) >> 2u], int(uint((_8282 & 3) << 3)), int(16u));
+    uint _8300 = bitfieldExtract(_55[uint(_8002) >> 2u], int(uint((_8002 & 3) << 3)), int(16u));
+    int _8346 = ((int(bitfieldExtract(_8070, int(0u), int(8u))) | (int(bitfieldExtract(_8070, int(8u), int(8u))) << 8)) | (int(bitfieldExtract(_8086, int(0u), int(8u))) << 16)) | (int(bitfieldExtract(_8086, int(8u), int(8u))) << 24);
+    int _8347 = _8002 + 176;
+    uint _8356 = bitfieldExtract(_55[uint(_8347) >> 2u], int(uint((_8347 & 3) << 3)), int(16u));
+    int _8357 = _7987 + 2;
+    uint _8366 = bitfieldExtract(_55[uint(_8357) >> 2u], int(uint((_8357 & 3) << 3)), int(16u));
+    precise float _8378 = fma(unpackHalf2x16(uint(_8346)).x, _7914, fma(unpackHalf2x16(uint(_8215)).x, -_7914, unpackHalf2x16(uint(_8215)).x));
+    int _8398 = ((int(bitfieldExtract(_8109, int(0u), int(8u))) | (int(bitfieldExtract(_8109, int(8u), int(8u))) << 8)) | (int(bitfieldExtract(_8138, int(0u), int(8u))) << 16)) | (int(bitfieldExtract(_8138, int(8u), int(8u))) << 24);
+    int _8399 = _7987 + 178;
+    uint _8408 = bitfieldExtract(_55[uint(_8399) >> 2u], int(uint((_8399 & 3) << 3)), int(16u));
+    uint _8417 = bitfieldExtract(_55[uint(_8074) >> 2u], int(uint((_8074 & 3) << 3)), int(16u));
+    precise float _8429 = fma(unpackHalf2x16(uint(_8398)).x, _7720, fma(unpackHalf2x16(uint(_8281)).x, -_7720, unpackHalf2x16(uint(_8281)).x));
+    int _8449 = ((int(bitfieldExtract(_8174, int(0u), int(8u))) | (int(bitfieldExtract(_8174, int(8u), int(8u))) << 8)) | (int(bitfieldExtract(_8191, int(0u), int(8u))) << 16)) | (int(bitfieldExtract(_8191, int(8u), int(8u))) << 24);
+    int _8450 = _8074 + 176;
+    uint _8459 = bitfieldExtract(_55[uint(_8450) >> 2u], int(uint((_8450 & 3) << 3)), int(16u));
+    int _8460 = _8002 + 2;
+    uint _8469 = bitfieldExtract(_55[uint(_8460) >> 2u], int(uint((_8460 & 3) << 3)), int(16u));
+    int _8502 = _8002 + 178;
+    uint _8511 = bitfieldExtract(_55[uint(_8502) >> 2u], int(uint((_8502 & 3) << 3)), int(16u));
+    int _8525 = ((int(bitfieldExtract(_8201, int(0u), int(8u))) | (int(bitfieldExtract(_8201, int(8u), int(8u))) << 8)) | (int(bitfieldExtract(_8225, int(0u), int(8u))) << 16)) | (int(bitfieldExtract(_8225, int(8u), int(8u))) << 24);
+    _31 _8527 = _34(_44._m6[0u])._m0[1u];
+    precise float _8531 = 0.5 * uintBitsToFloat(_8527._m0[3].w);
+    uint _8541 = bitfieldExtract(_55[uint(_8267) >> 2u], int(uint((_8267 & 3) << 3)), int(16u));
+    precise float _8553 = fma(unpackHalf2x16(uint(_8525)).x, _7914, fma(unpackHalf2x16(uint(_8449)).x, -_7914, unpackHalf2x16(uint(_8449)).x));
+    int _8560 = _8267 + 176;
+    uint _8569 = bitfieldExtract(_55[uint(_8560) >> 2u], int(uint((_8560 & 3) << 3)), int(16u));
+    int _8583 = ((int(bitfieldExtract(_8234, int(0u), int(8u))) | (int(bitfieldExtract(_8234, int(8u), int(8u))) << 8)) | (int(bitfieldExtract(_8291, int(0u), int(8u))) << 16)) | (int(bitfieldExtract(_8291, int(8u), int(8u))) << 24);
+    uint _8592 = bitfieldExtract(_55[uint(_8099) >> 2u], int(uint((_8099 & 3) << 3)), int(16u));
+    int _8625 = _8099 + 176;
+    uint _8634 = bitfieldExtract(_55[uint(_8625) >> 2u], int(uint((_8625 & 3) << 3)), int(16u));
+    int _8648 = ((int(bitfieldExtract(_8300, int(0u), int(8u))) | (int(bitfieldExtract(_8300, int(8u), int(8u))) << 8)) | (int(bitfieldExtract(_8356, int(0u), int(8u))) << 16)) | (int(bitfieldExtract(_8356, int(8u), int(8u))) << 24);
+    int _8652 = _8074 + 2;
+    uint _8661 = bitfieldExtract(_55[uint(_8652) >> 2u], int(uint((_8652 & 3) << 3)), int(16u));
+    int _8694 = _8074 + 178;
+    uint _8703 = bitfieldExtract(_55[uint(_8694) >> 2u], int(uint((_8694 & 3) << 3)), int(16u));
+    int _8717 = ((int(bitfieldExtract(_8366, int(0u), int(8u))) | (int(bitfieldExtract(_8366, int(8u), int(8u))) << 8)) | (int(bitfieldExtract(_8408, int(0u), int(8u))) << 16)) | (int(bitfieldExtract(_8408, int(8u), int(8u))) << 24);
+    int _8718 = _8099 + 2;
+    uint _8727 = bitfieldExtract(_55[uint(_8718) >> 2u], int(uint((_8718 & 3) << 3)), int(16u));
+    precise float _8739 = fma(unpackHalf2x16(uint(_8717)).x, _7720, fma(unpackHalf2x16(uint(_8583)).x, -_7720, unpackHalf2x16(uint(_8583)).x));
+    int _8746 = _8099 + 178;
+    uint _8755 = bitfieldExtract(_55[uint(_8746) >> 2u], int(uint((_8746 & 3) << 3)), int(16u));
+    _31 _8758 = _34(_44._m6[0u])._m0[1u];
+    int _8764 = (floatBitsToInt(_184) * int(_8758._m0[1].w)) + _7148;
+    int _8778 = ((int(bitfieldExtract(_8417, int(0u), int(8u))) | (int(bitfieldExtract(_8417, int(8u), int(8u))) << 8)) | (int(bitfieldExtract(_8459, int(0u), int(8u))) << 16)) | (int(bitfieldExtract(_8459, int(8u), int(8u))) << 24);
+    _31 _8780 = _34(_44._m6[0u])._m0[1u];
+    int _8786 = (floatBitsToInt(_184) * int(_8780._m0[1].w)) + _7679;
+    int _8787 = _8267 + 2;
+    uint _8796 = bitfieldExtract(_55[uint(_8787) >> 2u], int(uint((_8787 & 3) << 3)), int(16u));
+    _31 _8798 = _34(_44._m6[0u])._m0[1u];
+    int _8804 = (floatBitsToInt(_184) * int(_8798._m0[1].w)) + _7681;
+    int _8840 = _8267 + 178;
+    uint _8849 = bitfieldExtract(_55[uint(_8840) >> 2u], int(uint((_8840 & 3) << 3)), int(16u));
+    int _8863 = ((int(bitfieldExtract(_8469, int(0u), int(8u))) | (int(bitfieldExtract(_8469, int(8u), int(8u))) << 8)) | (int(bitfieldExtract(_8511, int(0u), int(8u))) << 16)) | (int(bitfieldExtract(_8511, int(8u), int(8u))) << 24);
+    precise float _8869 = _7700 + (-floor(_7700));
+    _31 _8872 = _34(_44._m6[0u])._m0[1u];
+    precise float _8878 = fma(float(uint(_8764)), uintBitsToFloat(_8872._m0[3].w), _8531);
+    precise float _8894 = fma(unpackHalf2x16(uint(_8863)).x, _7914, fma(unpackHalf2x16(uint(_8648)).x, -_7914, unpackHalf2x16(uint(_8648)).x));
+    _31 _8905 = _34(_44._m6[0u])._m0[1u];
+    int _8911 = (floatBitsToInt(_184) * int(_8905._m0[1].w)) + _7566;
+    int _8925 = ((int(bitfieldExtract(_8541, int(0u), int(8u))) | (int(bitfieldExtract(_8541, int(8u), int(8u))) << 8)) | (int(bitfieldExtract(_8569, int(0u), int(8u))) << 16)) | (int(bitfieldExtract(_8569, int(8u), int(8u))) << 24);
+    _31 _8927 = _34(_44._m6[0u])._m0[3u];
+    _31 _8933 = _34(_44._m6[0u])._m0[3u];
+    uint _8936 = _8933._m0[0].x >> 20u;
+    uint _8937 = uint(int(_8927._m0[0].x) & 1048575);
+    vec3 _8953 = textureLod(nonuniformEXT(sampler2D(_66[(_8937 <= 1048575u) ? _8937 : 1048575u], _71[(_8936 <= 4095u) ? _8936 : 4095u])), vec2(_8127, _8878), 0.0).xyz;
+    _31 _8958 = _34(_44._m6[0u])._m0[1u];
+    precise float _8964 = fma(float(uint(_8786)), uintBitsToFloat(_8958._m0[3].w), _8531);
+    _31 _8967 = _34(_44._m6[0u])._m0[1u];
+    precise float _8973 = fma(float(uint(_8804)), uintBitsToFloat(_8967._m0[3].w), _8531);
+    int _8991 = ((int(bitfieldExtract(_8592, int(0u), int(8u))) | (int(bitfieldExtract(_8592, int(8u), int(8u))) << 8)) | (int(bitfieldExtract(_8634, int(0u), int(8u))) << 16)) | (int(bitfieldExtract(_8634, int(8u), int(8u))) << 24);
+    _31 _9025 = _34(_44._m6[0u])._m0[1u];
+    precise float _9031 = fma(float(uint(_8911)), uintBitsToFloat(_9025._m0[3].w), _8531);
+    _31 _9034 = _34(_44._m6[0u])._m0[3u];
+    _31 _9040 = _34(_44._m6[0u])._m0[3u];
+    uint _9043 = _9040._m0[0].x >> 20u;
+    uint _9044 = uint(int(_9034._m0[0].x) & 1048575);
+    vec3 _9059 = textureLod(nonuniformEXT(sampler2D(_66[(_9044 <= 1048575u) ? _9044 : 1048575u], _71[(_9043 <= 4095u) ? _9043 : 4095u])), vec2(_8146, _8878), 0.0).xyz;
+    int _9108 = ((int(bitfieldExtract(_8661, int(0u), int(8u))) | (int(bitfieldExtract(_8661, int(8u), int(8u))) << 8)) | (int(bitfieldExtract(_8703, int(0u), int(8u))) << 16)) | (int(bitfieldExtract(_8703, int(8u), int(8u))) << 24);
+    precise float _9120 = fma(unpackHalf2x16(uint(_9108)).x, _7720, fma(unpackHalf2x16(uint(_8778)).x, -_7720, unpackHalf2x16(uint(_8778)).x));
+    int _9140 = ((int(bitfieldExtract(_8727, int(0u), int(8u))) | (int(bitfieldExtract(_8727, int(8u), int(8u))) << 8)) | (int(bitfieldExtract(_8755, int(0u), int(8u))) << 16)) | (int(bitfieldExtract(_8755, int(8u), int(8u))) << 24);
+    _31 _9142 = _34(_44._m6[0u])._m0[3u];
+    _31 _9148 = _34(_44._m6[0u])._m0[3u];
+    uint _9151 = _9148._m0[0].x >> 20u;
+    uint _9152 = uint(int(_9142._m0[0].x) & 1048575);
+    vec3 _9167 = textureLod(nonuniformEXT(sampler2D(_66[(_9152 <= 1048575u) ? _9152 : 1048575u], _71[(_9151 <= 4095u) ? _9151 : 4095u])), vec2(_8155, _8878), 0.0).xyz;
+    _31 _9172 = _34(_44._m6[0u])._m0[3u];
+    _31 _9178 = _34(_44._m6[0u])._m0[3u];
+    uint _9181 = _9178._m0[0].x >> 20u;
+    uint _9182 = uint(int(_9172._m0[0].x) & 1048575);
+    vec3 _9197 = textureLod(nonuniformEXT(sampler2D(_66[(_9182 <= 1048575u) ? _9182 : 1048575u], _71[(_9181 <= 4095u) ? _9181 : 4095u])), vec2(_8164, _8878), 0.0).xyz;
+    _31 _9202 = _34(_44._m6[0u])._m0[3u];
+    _31 _9208 = _34(_44._m6[0u])._m0[3u];
+    uint _9211 = _9208._m0[0].x >> 20u;
+    uint _9212 = uint(int(_9202._m0[0].x) & 1048575);
+    vec3 _9227 = textureLod(nonuniformEXT(sampler2D(_66[(_9212 <= 1048575u) ? _9212 : 1048575u], _71[(_9211 <= 4095u) ? _9211 : 4095u])), vec2(_8127, _9031), 0.0).xyz;
+    _31 _9232 = _34(_44._m6[0u])._m0[3u];
+    _31 _9238 = _34(_44._m6[0u])._m0[3u];
+    uint _9241 = _9238._m0[0].x >> 20u;
+    uint _9242 = uint(int(_9232._m0[0].x) & 1048575);
+    vec3 _9257 = textureLod(nonuniformEXT(sampler2D(_66[(_9242 <= 1048575u) ? _9242 : 1048575u], _71[(_9241 <= 4095u) ? _9241 : 4095u])), vec2(_8146, _9031), 0.0).xyz;
+    _31 _9262 = _34(_44._m6[0u])._m0[3u];
+    _31 _9268 = _34(_44._m6[0u])._m0[3u];
+    uint _9271 = _9268._m0[0].x >> 20u;
+    uint _9272 = uint(int(_9262._m0[0].x) & 1048575);
+    vec3 _9287 = textureLod(nonuniformEXT(sampler2D(_66[(_9272 <= 1048575u) ? _9272 : 1048575u], _71[(_9271 <= 4095u) ? _9271 : 4095u])), vec2(_8155, _9031), 0.0).xyz;
+    precise float _9302 = fma(unpackHalf2x16(uint(_9140)).x, _7720, fma(unpackHalf2x16(uint(_8991)).x, -_7720, unpackHalf2x16(uint(_8991)).x));
+    int _9322 = ((int(bitfieldExtract(_8796, int(0u), int(8u))) | (int(bitfieldExtract(_8796, int(8u), int(8u))) << 8)) | (int(bitfieldExtract(_8849, int(0u), int(8u))) << 16)) | (int(bitfieldExtract(_8849, int(8u), int(8u))) << 24);
+    _31 _9324 = _34(_44._m6[0u])._m0[3u];
+    _31 _9330 = _34(_44._m6[0u])._m0[3u];
+    uint _9333 = _9330._m0[0].x >> 20u;
+    uint _9334 = uint(int(_9324._m0[0].x) & 1048575);
+    vec3 _9349 = textureLod(nonuniformEXT(sampler2D(_66[(_9334 <= 1048575u) ? _9334 : 1048575u], _71[(_9333 <= 4095u) ? _9333 : 4095u])), vec2(_8164, _9031), 0.0).xyz;
+    _31 _9354 = _34(_44._m6[0u])._m0[3u];
+    _31 _9360 = _34(_44._m6[0u])._m0[3u];
+    uint _9363 = _9360._m0[0].x >> 20u;
+    uint _9364 = uint(int(_9354._m0[0].x) & 1048575);
+    vec3 _9379 = textureLod(nonuniformEXT(sampler2D(_66[(_9364 <= 1048575u) ? _9364 : 1048575u], _71[(_9363 <= 4095u) ? _9363 : 4095u])), vec2(_8127, _8964), 0.0).xyz;
+    _31 _9384 = _34(_44._m6[0u])._m0[3u];
+    _31 _9390 = _34(_44._m6[0u])._m0[3u];
+    uint _9393 = _9390._m0[0].x >> 20u;
+    uint _9394 = uint(int(_9384._m0[0].x) & 1048575);
+    vec3 _9409 = textureLod(nonuniformEXT(sampler2D(_66[(_9394 <= 1048575u) ? _9394 : 1048575u], _71[(_9393 <= 4095u) ? _9393 : 4095u])), vec2(_8146, _8964), 0.0).xyz;
+    precise float _9424 = fma(unpackHalf2x16(uint(_9322)).x, _7914, fma(unpackHalf2x16(uint(_8925)).x, -_7914, unpackHalf2x16(uint(_8925)).x));
+    _31 _9432 = _34(_44._m6[0u])._m0[3u];
+    _31 _9438 = _34(_44._m6[0u])._m0[3u];
+    uint _9441 = _9438._m0[0].x >> 20u;
+    uint _9442 = uint(int(_9432._m0[0].x) & 1048575);
+    vec3 _9457 = textureLod(nonuniformEXT(sampler2D(_66[(_9442 <= 1048575u) ? _9442 : 1048575u], _71[(_9441 <= 4095u) ? _9441 : 4095u])), vec2(_8155, _8964), 0.0).xyz;
+    _31 _9462 = _34(_44._m6[0u])._m0[3u];
+    _31 _9468 = _34(_44._m6[0u])._m0[3u];
+    uint _9471 = _9468._m0[0].x >> 20u;
+    uint _9472 = uint(int(_9462._m0[0].x) & 1048575);
+    vec3 _9487 = textureLod(nonuniformEXT(sampler2D(_66[(_9472 <= 1048575u) ? _9472 : 1048575u], _71[(_9471 <= 4095u) ? _9471 : 4095u])), vec2(_8164, _8964), 0.0).xyz;
+    _31 _9492 = _34(_44._m6[0u])._m0[3u];
+    _31 _9498 = _34(_44._m6[0u])._m0[3u];
+    uint _9501 = _9498._m0[0].x >> 20u;
+    uint _9502 = uint(int(_9492._m0[0].x) & 1048575);
+    vec3 _9517 = textureLod(nonuniformEXT(sampler2D(_66[(_9502 <= 1048575u) ? _9502 : 1048575u], _71[(_9501 <= 4095u) ? _9501 : 4095u])), vec2(_8146, _8973), 0.0).xyz;
+    _31 _9522 = _34(_44._m6[0u])._m0[3u];
+    _31 _9528 = _34(_44._m6[0u])._m0[3u];
+    uint _9531 = _9528._m0[0].x >> 20u;
+    uint _9532 = uint(int(_9522._m0[0].x) & 1048575);
+    vec3 _9547 = textureLod(nonuniformEXT(sampler2D(_66[(_9532 <= 1048575u) ? _9532 : 1048575u], _71[(_9531 <= 4095u) ? _9531 : 4095u])), vec2(_8127, _8973), 0.0).xyz;
+    _31 _9552 = _34(_44._m6[0u])._m0[3u];
+    _31 _9558 = _34(_44._m6[0u])._m0[3u];
+    uint _9561 = _9558._m0[0].x >> 20u;
+    uint _9562 = uint(int(_9552._m0[0].x) & 1048575);
+    vec3 _9577 = textureLod(nonuniformEXT(sampler2D(_66[(_9562 <= 1048575u) ? _9562 : 1048575u], _71[(_9561 <= 4095u) ? _9561 : 4095u])), vec2(_8155, _8973), 0.0).xyz;
+    _31 _9582 = _34(_44._m6[0u])._m0[3u];
+    _31 _9588 = _34(_44._m6[0u])._m0[3u];
+    uint _9591 = _9588._m0[0].x >> 20u;
+    uint _9592 = uint(int(_9582._m0[0].x) & 1048575);
+    vec3 _9607 = textureLod(nonuniformEXT(sampler2D(_66[(_9592 <= 1048575u) ? _9592 : 1048575u], _71[(_9591 <= 4095u) ? _9591 : 4095u])), vec2(_8164, _8973), 0.0).xyz;
+    float _9612 = (!_7925) ? _8180 : 1.0;
+    int _9613 = ((_7912 * 88) + _7929) * 2;
+    float _9615 = (!_7919) ? _8118 : 1.0;
+    int _9616 = ((_7932 * 88) + _7929) * 2;
+    int _9617 = ((_7935 * 88) + _7929) * 2;
+    uint _9626 = bitfieldExtract(_55[uint(_9613) >> 2u], int(uint((_9613 & 3) << 3)), int(16u));
+    int _9627 = ((_7935 * 88) + _7940) * 2;
+    float _9629 = (!_7923) ? _8869 : 1.0;
+    int _9630 = _9613 + 176;
+    uint _9639 = bitfieldExtract(_55[uint(_9630) >> 2u], int(uint((_9630 & 3) << 3)), int(16u));
+    int _9640 = _9613 + 178;
+    uint _9649 = bitfieldExtract(_55[uint(_9640) >> 2u], int(uint((_9640 & 3) << 3)), int(16u));
+    uint _9658 = bitfieldExtract(_55[uint(_9616) >> 2u], int(uint((_9616 & 3) << 3)), int(16u));
+    precise float _9670 = fma(fma(unpackHalf2x16(uint(_8717)).y, _7720, fma(unpackHalf2x16(uint(_8583)).y, -_7720, unpackHalf2x16(uint(_8583)).y)), _9629, fma(_8739, -_9629, _8739));
+    int _9685 = ((int(bitfieldExtract(_9626, int(0u), int(8u))) | (int(bitfieldExtract(_9626, int(8u), int(8u))) << 8)) | (int(bitfieldExtract(_9639, int(0u), int(8u))) << 16)) | (int(bitfieldExtract(_9639, int(8u), int(8u))) << 24);
+    int _9686 = ((_7912 * 88) + _7940) * 2;
+    int _9687 = _9613 + 2;
+    uint _9696 = bitfieldExtract(_55[uint(_9687) >> 2u], int(uint((_9687 & 3) << 3)), int(16u));
+    int _9729 = _9686 + 176;
+    uint _9738 = bitfieldExtract(_55[uint(_9729) >> 2u], int(uint((_9729 & 3) << 3)), int(16u));
+    precise float _9750 = fma(fma(unpackHalf2x16(uint(_8346)).y, _7914, fma(unpackHalf2x16(uint(_8215)).y, -_7914, unpackHalf2x16(uint(_8215)).y)), _7529, fma(_8378, -_7529, _8378));
+    int _9765 = ((int(bitfieldExtract(_9696, int(0u), int(8u))) | (int(bitfieldExtract(_9696, int(8u), int(8u))) << 8)) | (int(bitfieldExtract(_9649, int(0u), int(8u))) << 16)) | (int(bitfieldExtract(_9649, int(8u), int(8u))) << 24);
+    precise float _9777 = fma(unpackHalf2x16(uint(_9765)).x, _9615, fma(unpackHalf2x16(uint(_9685)).x, -_9615, unpackHalf2x16(uint(_9685)).x));
+    uint _9792 = bitfieldExtract(_55[uint(_9686) >> 2u], int(uint((_9686 & 3) << 3)), int(16u));
+    precise float _9804 = fma(fma(unpackHalf2x16(uint(_9765)).y, _9615, fma(unpackHalf2x16(uint(_9685)).y, -_9615, unpackHalf2x16(uint(_9685)).y)), _7529, fma(_9777, -_7529, _9777));
+    int _9806 = _9616 + 178;
+    uint _9815 = bitfieldExtract(_55[uint(_9806) >> 2u], int(uint((_9806 & 3) << 3)), int(16u));
+    int _9829 = ((int(bitfieldExtract(_9792, int(0u), int(8u))) | (int(bitfieldExtract(_9792, int(8u), int(8u))) << 8)) | (int(bitfieldExtract(_9738, int(0u), int(8u))) << 16)) | (int(bitfieldExtract(_9738, int(8u), int(8u))) << 24);
+    int _9830 = _9686 + 2;
+    uint _9839 = bitfieldExtract(_55[uint(_9830) >> 2u], int(uint((_9830 & 3) << 3)), int(16u));
+    int _9840 = _9686 + 178;
+    uint _9849 = bitfieldExtract(_55[uint(_9840) >> 2u], int(uint((_9840 & 3) << 3)), int(16u));
+    int _9863 = ((int(bitfieldExtract(_9839, int(0u), int(8u))) | (int(bitfieldExtract(_9839, int(8u), int(8u))) << 8)) | (int(bitfieldExtract(_9849, int(0u), int(8u))) << 16)) | (int(bitfieldExtract(_9849, int(8u), int(8u))) << 24);
+    int _9899 = _9616 + 176;
+    uint _9908 = bitfieldExtract(_55[uint(_9899) >> 2u], int(uint((_9899 & 3) << 3)), int(16u));
+    precise float _9920 = fma(unpackHalf2x16(uint(_9863)).x, _9612, fma(unpackHalf2x16(uint(_9829)).x, -_9612, unpackHalf2x16(uint(_9829)).x));
+    precise float _9938 = fma(fma(unpackHalf2x16(uint(_8398)).y, _7720, fma(unpackHalf2x16(uint(_8281)).y, -_7720, unpackHalf2x16(uint(_8281)).y)), _7529, fma(_8429, -_7529, _8429));
+    precise float _9945 = _7745 + (-floor(_7745));
+    precise float _9958 = fma(fma(unpackHalf2x16(uint(_9863)).y, _9612, fma(unpackHalf2x16(uint(_9829)).y, -_9612, unpackHalf2x16(uint(_9829)).y)), _7529, fma(_9920, -_7529, _9920));
+    int _9960 = ((_7932 * 88) + _7940) * 2;
+    int _9961 = _9616 + 2;
+    uint _9970 = bitfieldExtract(_55[uint(_9961) >> 2u], int(uint((_9961 & 3) << 3)), int(16u));
+    float _9972 = (!_7924) ? _9945 : 1.0;
+    uint _9981 = bitfieldExtract(_55[uint(_9960) >> 2u], int(uint((_9960 & 3) << 3)), int(16u));
+    int _9982 = _9960 + 176;
+    uint _9991 = bitfieldExtract(_55[uint(_9982) >> 2u], int(uint((_9982 & 3) << 3)), int(16u));
+    int _9992 = _9960 + 2;
+    uint _10001 = bitfieldExtract(_55[uint(_9992) >> 2u], int(uint((_9992 & 3) << 3)), int(16u));
+    int _10002 = _9960 + 178;
+    uint _10011 = bitfieldExtract(_55[uint(_10002) >> 2u], int(uint((_10002 & 3) << 3)), int(16u));
+    int _10025 = ((int(bitfieldExtract(_9658, int(0u), int(8u))) | (int(bitfieldExtract(_9658, int(8u), int(8u))) << 8)) | (int(bitfieldExtract(_9908, int(0u), int(8u))) << 16)) | (int(bitfieldExtract(_9908, int(8u), int(8u))) << 24);
+    uint _10034 = bitfieldExtract(_55[uint(_9617) >> 2u], int(uint((_9617 & 3) << 3)), int(16u));
+    int _10080 = ((int(bitfieldExtract(_9970, int(0u), int(8u))) | (int(bitfieldExtract(_9970, int(8u), int(8u))) << 8)) | (int(bitfieldExtract(_9815, int(0u), int(8u))) << 16)) | (int(bitfieldExtract(_9815, int(8u), int(8u))) << 24);
+    int _10081 = ((_7945 * 88) + _7929) * 2;
+    int _10082 = _9617 + 176;
+    uint _10091 = bitfieldExtract(_55[uint(_10082) >> 2u], int(uint((_10082 & 3) << 3)), int(16u));
+    precise float _10103 = fma(unpackHalf2x16(uint(_10080)).x, _9615, fma(unpackHalf2x16(uint(_10025)).x, -_9615, unpackHalf2x16(uint(_10025)).x));
+    uint _10118 = bitfieldExtract(_55[uint(_10081) >> 2u], int(uint((_10081 & 3) << 3)), int(16u));
+    int _10132 = ((int(bitfieldExtract(_9981, int(0u), int(8u))) | (int(bitfieldExtract(_9981, int(8u), int(8u))) << 8)) | (int(bitfieldExtract(_9991, int(0u), int(8u))) << 16)) | (int(bitfieldExtract(_9991, int(8u), int(8u))) << 24);
+    int _10144 = _10081 + 176;
+    uint _10153 = bitfieldExtract(_55[uint(_10144) >> 2u], int(uint((_10144 & 3) << 3)), int(16u));
+    precise float _10156 = _8953.x + _9938;
+    precise float _10160 = _8953.y + _9938;
+    int _10207 = ((int(bitfieldExtract(_10001, int(0u), int(8u))) | (int(bitfieldExtract(_10001, int(8u), int(8u))) << 8)) | (int(bitfieldExtract(_10011, int(0u), int(8u))) << 16)) | (int(bitfieldExtract(_10011, int(8u), int(8u))) << 24);
+    int _10208 = _9617 + 178;
+    uint _10217 = bitfieldExtract(_55[uint(_10208) >> 2u], int(uint((_10208 & 3) << 3)), int(16u));
+    precise float _10226 = _10156 * abs(_10156);
+    precise float _10230 = _10160 * abs(_10160);
+    precise float _10238 = _9059.x + _9750;
+    precise float _10242 = _9059.y + _9750;
+    int _10244 = _9617 + 2;
+    uint _10253 = bitfieldExtract(_55[uint(_10244) >> 2u], int(uint((_10244 & 3) << 3)), int(16u));
+    precise float _10265 = fma(unpackHalf2x16(uint(_10207)).x, _9612, fma(unpackHalf2x16(uint(_10132)).x, -_9612, unpackHalf2x16(uint(_10132)).x));
+    precise float _10285 = _7771 + (-floor(_7771));
+    precise float _10298 = fma(fma(unpackHalf2x16(uint(_8525)).y, _7914, fma(unpackHalf2x16(uint(_8449)).y, -_7914, unpackHalf2x16(uint(_8449)).y)), _9629, fma(_8553, -_9629, _8553));
+    int _10300 = ((_7945 * 88) + _7940) * 2;
+    precise float _10304 = fma(fma(unpackHalf2x16(uint(_10080)).y, _9615, fma(unpackHalf2x16(uint(_10025)).y, -_9615, unpackHalf2x16(uint(_10025)).y)), _9629, fma(_10103, -_9629, _10103));
+    float _10307 = (!_7926) ? _10285 : 1.0;
+    precise float _10311 = fma(fma(unpackHalf2x16(uint(_10207)).y, _9612, fma(unpackHalf2x16(uint(_10132)).y, -_9612, unpackHalf2x16(uint(_10132)).y)), _9629, fma(_10265, -_9629, _10265));
+    int _10313 = _10081 + 178;
+    uint _10322 = bitfieldExtract(_55[uint(_10313) >> 2u], int(uint((_10313 & 3) << 3)), int(16u));
+    precise float _10325 = _8953.z + _9938;
+    precise float _10328 = _10230 * 0.71484375;
+    int _10330 = _10081 + 2;
+    uint _10339 = bitfieldExtract(_55[uint(_10330) >> 2u], int(uint((_10330 & 3) << 3)), int(16u));
+    precise float _10348 = _10238 * abs(_10238);
+    precise float _10352 = _10242 * abs(_10242);
+    uint _10357 = packHalf2x16(vec2(_10348, _10352));
+    precise float _10366 = _10325 * abs(_10325);
+    precise float _10370 = _10325 * abs(_10325);
+    uint _10375 = packHalf2x16(vec2(_10366, _10370));
+    int _10376 = _9627 + 176;
+    uint _10385 = bitfieldExtract(_55[uint(_10376) >> 2u], int(uint((_10376 & 3) << 3)), int(16u));
+    int _10399 = ((int(bitfieldExtract(_10034, int(0u), int(8u))) | (int(bitfieldExtract(_10034, int(8u), int(8u))) << 8)) | (int(bitfieldExtract(_10091, int(0u), int(8u))) << 16)) | (int(bitfieldExtract(_10091, int(8u), int(8u))) << 24);
+    uint _10411 = packHalf2x16(vec2(fma(_10226, 0.2125244140625, _10328), fma(_10226, 0.2125244140625, _10328)));
+    int _10412 = _9627 + 2;
+    uint _10421 = bitfieldExtract(_55[uint(_10412) >> 2u], int(uint((_10412 & 3) << 3)), int(16u));
+    precise float _10424 = _9059.z + _9750;
+    int _10439 = ((int(bitfieldExtract(_10375, int(0u), int(8u))) | (int(bitfieldExtract(_10375, int(8u), int(8u))) << 8)) | (int(bitfieldExtract(_10357, int(0u), int(8u))) << 16)) | (int(bitfieldExtract(_10357, int(8u), int(8u))) << 24);
+    int _10472 = _9627 + 178;
+    uint _10481 = bitfieldExtract(_55[uint(_10472) >> 2u], int(uint((_10472 & 3) << 3)), int(16u));
+    int _10495 = ((int(bitfieldExtract(_10118, int(0u), int(8u))) | (int(bitfieldExtract(_10118, int(8u), int(8u))) << 8)) | (int(bitfieldExtract(_10153, int(0u), int(8u))) << 16)) | (int(bitfieldExtract(_10153, int(8u), int(8u))) << 24);
+    precise float _10498 = _9167.x + _9804;
+    precise float _10502 = _9167.y + _9804;
+    uint _10512 = bitfieldExtract(_55[uint(_9627) >> 2u], int(uint((_9627 & 3) << 3)), int(16u));
+    precise float _10521 = _10424 * abs(_10424);
+    precise float _10525 = _10424 * abs(_10424);
+    uint _10530 = packHalf2x16(vec2(_10521, _10525));
+    int _10563 = _10300 + 178;
+    uint _10572 = bitfieldExtract(_55[uint(_10563) >> 2u], int(uint((_10563 & 3) << 3)), int(16u));
+    precise float _10581 = _10498 * abs(_10498);
+    precise float _10585 = _10502 * abs(_10502);
+    uint _10590 = packHalf2x16(vec2(_10581, _10585));
+    int _10604 = ((int(bitfieldExtract(_10253, int(0u), int(8u))) | (int(bitfieldExtract(_10253, int(8u), int(8u))) << 8)) | (int(bitfieldExtract(_10217, int(0u), int(8u))) << 16)) | (int(bitfieldExtract(_10217, int(8u), int(8u))) << 24);
+    precise float _10607 = _9197.x + _9958;
+    precise float _10611 = _9197.y + _9958;
+    int _10613 = _10300 + 2;
+    uint _10622 = bitfieldExtract(_55[uint(_10613) >> 2u], int(uint((_10613 & 3) << 3)), int(16u));
+    precise float _10625 = _9167.z + _9804;
+    int _10640 = ((int(bitfieldExtract(_10530, int(0u), int(8u))) | (int(bitfieldExtract(_10530, int(8u), int(8u))) << 8)) | (int(bitfieldExtract(_10590, int(0u), int(8u))) << 16)) | (int(bitfieldExtract(_10590, int(8u), int(8u))) << 24);
+    precise float _10652 = fma(unpackHalf2x16(uint(_10604)).x, _9615, fma(unpackHalf2x16(uint(_10399)).x, -_9615, unpackHalf2x16(uint(_10399)).x));
+    uint _10667 = bitfieldExtract(_55[uint(_10300) >> 2u], int(uint((_10300 & 3) << 3)), int(16u));
+    precise float _10676 = _10607 * abs(_10607);
+    precise float _10680 = _10611 * abs(_10611);
+    uint _10685 = packHalf2x16(vec2(_10676, _10680));
+    precise float _10694 = _10625 * abs(_10625);
+    precise float _10698 = _10625 * abs(_10625);
+    uint _10703 = packHalf2x16(vec2(_10694, _10698));
+    int _10704 = _10300 + 176;
+    uint _10713 = bitfieldExtract(_55[uint(_10704) >> 2u], int(uint((_10704 & 3) << 3)), int(16u));
+    precise float _10716 = _9227.x + _9670;
+    precise float _10720 = _9227.y + _9670;
+    precise float _10724 = _9197.z + _9958;
+    int _10739 = ((int(bitfieldExtract(_10703, int(0u), int(8u))) | (int(bitfieldExtract(_10703, int(8u), int(8u))) << 8)) | (int(bitfieldExtract(_10685, int(0u), int(8u))) << 16)) | (int(bitfieldExtract(_10685, int(8u), int(8u))) << 24);
+    precise float _10748 = _10716 * abs(_10716);
+    precise float _10752 = _10720 * abs(_10720);
+    uint _10757 = packHalf2x16(vec2(_10748, _10752));
+    int _10771 = ((int(bitfieldExtract(_10339, int(0u), int(8u))) | (int(bitfieldExtract(_10339, int(8u), int(8u))) << 8)) | (int(bitfieldExtract(_10322, int(0u), int(8u))) << 16)) | (int(bitfieldExtract(_10322, int(8u), int(8u))) << 24);
+    precise float _10788 = _10724 * abs(_10724);
+    precise float _10792 = _10724 * abs(_10724);
+    uint _10797 = packHalf2x16(vec2(_10788, _10792));
+    precise float _10809 = fma(unpackHalf2x16(uint(_10771)).x, _9615, fma(unpackHalf2x16(uint(_10495)).x, -_9615, unpackHalf2x16(uint(_10495)).x));
+    int _10837 = ((int(bitfieldExtract(_10797, int(0u), int(8u))) | (int(bitfieldExtract(_10797, int(8u), int(8u))) << 8)) | (int(bitfieldExtract(_10757, int(0u), int(8u))) << 16)) | (int(bitfieldExtract(_10757, int(8u), int(8u))) << 24);
+    precise float _10849 = fma(fma(unpackHalf2x16(uint(_9108)).y, _7720, fma(unpackHalf2x16(uint(_8778)).y, -_7720, unpackHalf2x16(uint(_8778)).y)), _9972, fma(_9120, -_9972, _9120));
+    int _10864 = ((int(bitfieldExtract(_10421, int(0u), int(8u))) | (int(bitfieldExtract(_10421, int(8u), int(8u))) << 8)) | (int(bitfieldExtract(_10481, int(0u), int(8u))) << 16)) | (int(bitfieldExtract(_10481, int(8u), int(8u))) << 24);
+    precise float _10868 = fma(fma(unpackHalf2x16(uint(_8863)).y, _7914, fma(unpackHalf2x16(uint(_8648)).y, -_7914, unpackHalf2x16(uint(_8648)).y)), _10307, fma(_8894, -_10307, _8894));
+    precise float _10873 = fma(fma(unpackHalf2x16(uint(_9322)).y, _7914, fma(unpackHalf2x16(uint(_8925)).y, -_7914, unpackHalf2x16(uint(_8925)).y)), _9972, fma(_9424, -_9972, _9424));
+    int _10888 = ((int(bitfieldExtract(_10512, int(0u), int(8u))) | (int(bitfieldExtract(_10512, int(8u), int(8u))) << 8)) | (int(bitfieldExtract(_10385, int(0u), int(8u))) << 16)) | (int(bitfieldExtract(_10385, int(8u), int(8u))) << 24);
+    precise float _10891 = _9257.x + _10298;
+    precise float _10895 = _9257.y + _10298;
+    precise float _10899 = _9227.z + _9670;
+    precise float _10941 = _10891 * abs(_10891);
+    precise float _10945 = _10895 * abs(_10895);
+    uint _10950 = packHalf2x16(vec2(_10941, _10945));
+    int _10964 = ((int(bitfieldExtract(_10622, int(0u), int(8u))) | (int(bitfieldExtract(_10622, int(8u), int(8u))) << 8)) | (int(bitfieldExtract(_10572, int(0u), int(8u))) << 16)) | (int(bitfieldExtract(_10572, int(8u), int(8u))) << 24);
+    precise float _10976 = fma(unpackHalf2x16(uint(_10864)).x, _9612, fma(unpackHalf2x16(uint(_10888)).x, -_9612, unpackHalf2x16(uint(_10888)).x));
+    precise float _10999 = _10899 * abs(_10899);
+    precise float _11003 = _10899 * abs(_10899);
+    uint _11008 = packHalf2x16(vec2(_10999, _11003));
+    precise float _11012 = fma(fma(unpackHalf2x16(uint(_10604)).y, _9615, fma(unpackHalf2x16(uint(_10399)).y, -_9615, unpackHalf2x16(uint(_10399)).y)), _9972, fma(_10652, -_9972, _10652));
+    int _11027 = ((int(bitfieldExtract(_10667, int(0u), int(8u))) | (int(bitfieldExtract(_10667, int(8u), int(8u))) << 8)) | (int(bitfieldExtract(_10713, int(0u), int(8u))) << 16)) | (int(bitfieldExtract(_10713, int(8u), int(8u))) << 24);
+    precise float _11030 = _9287.x + _10304;
+    precise float _11034 = _9287.y + _10304;
+    int _11049 = ((int(bitfieldExtract(_11008, int(0u), int(8u))) | (int(bitfieldExtract(_11008, int(8u), int(8u))) << 8)) | (int(bitfieldExtract(_10950, int(0u), int(8u))) << 16)) | (int(bitfieldExtract(_10950, int(8u), int(8u))) << 24);
+    precise float _11052 = _9257.z + _10298;
+    precise float _11094 = _11030 * abs(_11030);
+    precise float _11098 = _11034 * abs(_11034);
+    uint _11103 = packHalf2x16(vec2(_11094, _11098));
+    precise float _11115 = fma(unpackHalf2x16(uint(_10964)).x, _9612, fma(unpackHalf2x16(uint(_11027)).x, -_9612, unpackHalf2x16(uint(_11027)).x));
+    precise float _11138 = _11052 * abs(_11052);
+    precise float _11142 = _11052 * abs(_11052);
+    uint _11147 = packHalf2x16(vec2(_11138, _11142));
+    precise float _11151 = fma(fma(unpackHalf2x16(uint(_10864)).y, _9612, fma(unpackHalf2x16(uint(_10888)).y, -_9612, unpackHalf2x16(uint(_10888)).y)), _9972, fma(_10976, -_9972, _10976));
+    precise float _11154 = _10352 * 0.71484375;
+    precise float _11157 = _10352 * 0.71484375;
+    uint _11162 = packHalf2x16(vec2(_11154, _11157));
+    int _11176 = ((int(bitfieldExtract(_11147, int(0u), int(8u))) | (int(bitfieldExtract(_11147, int(8u), int(8u))) << 8)) | (int(bitfieldExtract(_11103, int(0u), int(8u))) << 16)) | (int(bitfieldExtract(_11103, int(8u), int(8u))) << 24);
+    precise float _11179 = _9349.x + _10311;
+    precise float _11183 = _9349.y + _10311;
+    precise float _11187 = _9287.z + _10304;
+    int _11202 = ((int(bitfieldExtract(_10411, int(0u), int(8u))) | (int(bitfieldExtract(_10411, int(8u), int(8u))) << 8)) | (int(bitfieldExtract(_11162, int(0u), int(8u))) << 16)) | (int(bitfieldExtract(_11162, int(8u), int(8u))) << 24);
+    precise float _11211 = _11179 * abs(_11179);
+    precise float _11215 = _11183 * abs(_11183);
+    uint _11220 = packHalf2x16(vec2(_11211, _11215));
+    precise float _11229 = _11187 * abs(_11187);
+    precise float _11233 = _11187 * abs(_11187);
+    uint _11238 = packHalf2x16(vec2(_11229, _11233));
+    uint _11266 = packHalf2x16(vec2(fma(unpackHalf2x16(uint(_10439)).x, 0.0721435546875, unpackHalf2x16(uint(_11202)).x), fma(unpackHalf2x16(uint(_10439)).y, 0.2125244140625, unpackHalf2x16(uint(_11202)).y)));
+    precise float _11268 = _10585 * 0.71484375;
+    precise float _11271 = _10585 * 0.71484375;
+    uint _11276 = packHalf2x16(vec2(_11268, _11271));
+    int _11290 = ((int(bitfieldExtract(_11238, int(0u), int(8u))) | (int(bitfieldExtract(_11238, int(8u), int(8u))) << 8)) | (int(bitfieldExtract(_11220, int(0u), int(8u))) << 16)) | (int(bitfieldExtract(_11220, int(8u), int(8u))) << 24);
+    precise float _11293 = _9379.x + _10849;
+    precise float _11297 = _9379.y + _10849;
+    precise float _11301 = _9349.z + _10311;
+    int _11316 = ((int(bitfieldExtract(_11266, int(16u), int(8u))) | (int(bitfieldExtract(_11266, int(24u), int(8u))) << 8)) | (int(bitfieldExtract(_11276, int(0u), int(8u))) << 16)) | (int(bitfieldExtract(_11276, int(8u), int(8u))) << 24);
+    precise float _11318 = _10680 * 0.71484375;
+    precise float _11321 = _10680 * 0.71484375;
+    uint _11326 = packHalf2x16(vec2(_11318, _11321));
+    precise float _11335 = _11293 * abs(_11293);
+    precise float _11339 = _11297 * abs(_11297);
+    uint _11344 = packHalf2x16(vec2(_11335, _11339));
+    uint _11372 = packHalf2x16(vec2(fma(unpackHalf2x16(uint(_10640)).x, 0.0721435546875, unpackHalf2x16(uint(_11316)).x), fma(unpackHalf2x16(uint(_10640)).y, 0.2125244140625, unpackHalf2x16(uint(_11316)).y)));
+    int _11402 = ((int(bitfieldExtract(_11372, int(16u), int(8u))) | (int(bitfieldExtract(_11372, int(24u), int(8u))) << 8)) | (int(bitfieldExtract(_11326, int(0u), int(8u))) << 16)) | (int(bitfieldExtract(_11326, int(8u), int(8u))) << 24);
+    precise float _11404 = _10752 * 0.71484375;
+    precise float _11407 = _10752 * 0.71484375;
+    uint _11412 = packHalf2x16(vec2(_11404, _11407));
+    precise float _11415 = _9379.z + _10849;
+    uint _11444 = packHalf2x16(vec2(fma(unpackHalf2x16(uint(_10739)).x, 0.0721435546875, unpackHalf2x16(uint(_11402)).x), fma(unpackHalf2x16(uint(_10739)).y, 0.2125244140625, unpackHalf2x16(uint(_11402)).y)));
+    precise float _11456 = fma(fma(unpackHalf2x16(uint(_10771)).y, _9615, fma(unpackHalf2x16(uint(_10495)).y, -_9615, unpackHalf2x16(uint(_10495)).y)), _10307, fma(_10809, -_10307, _10809));
+    int _11471 = ((int(bitfieldExtract(_11444, int(16u), int(8u))) | (int(bitfieldExtract(_11444, int(24u), int(8u))) << 8)) | (int(bitfieldExtract(_11412, int(0u), int(8u))) << 16)) | (int(bitfieldExtract(_11412, int(8u), int(8u))) << 24);
+    precise float _11473 = _10945 * 0.71484375;
+    precise float _11476 = _10945 * 0.71484375;
+    uint _11481 = packHalf2x16(vec2(_11473, _11476));
+    precise float _11485 = fma(fma(unpackHalf2x16(uint(_9140)).y, _7720, fma(unpackHalf2x16(uint(_8991)).y, -_7720, unpackHalf2x16(uint(_8991)).y)), _10307, fma(_9302, -_10307, _9302));
+    uint _11514 = packHalf2x16(vec2(fma(unpackHalf2x16(uint(_10837)).x, 0.0721435546875, unpackHalf2x16(uint(_11471)).x), fma(unpackHalf2x16(uint(_10837)).y, 0.2125244140625, unpackHalf2x16(uint(_11471)).y)));
+    precise float _11523 = _11415 * abs(_11415);
+    precise float _11527 = _11415 * abs(_11415);
+    uint _11532 = packHalf2x16(vec2(_11523, _11527));
+    precise float _11536 = fma(fma(unpackHalf2x16(uint(_10964)).y, _9612, fma(unpackHalf2x16(uint(_11027)).y, -_9612, unpackHalf2x16(uint(_11027)).y)), _10307, fma(_11115, -_10307, _11115));
+    int _11551 = ((int(bitfieldExtract(_11514, int(16u), int(8u))) | (int(bitfieldExtract(_11514, int(24u), int(8u))) << 8)) | (int(bitfieldExtract(_11481, int(0u), int(8u))) << 16)) | (int(bitfieldExtract(_11481, int(8u), int(8u))) << 24);
+    precise float _11553 = _11098 * 0.71484375;
+    precise float _11556 = _11098 * 0.71484375;
+    uint _11561 = packHalf2x16(vec2(_11553, _11556));
+    precise float _11570 = _11301 * abs(_11301);
+    precise float _11574 = _11301 * abs(_11301);
+    uint _11579 = packHalf2x16(vec2(_11570, _11574));
+    uint _11607 = packHalf2x16(vec2(fma(unpackHalf2x16(uint(_11049)).x, 0.0721435546875, unpackHalf2x16(uint(_11551)).x), fma(unpackHalf2x16(uint(_11049)).y, 0.2125244140625, unpackHalf2x16(uint(_11551)).y)));
+    precise float _11610 = _9409.x + _10873;
+    precise float _11614 = _9409.y + _10873;
+    int _11629 = ((int(bitfieldExtract(_11607, int(16u), int(8u))) | (int(bitfieldExtract(_11607, int(24u), int(8u))) << 8)) | (int(bitfieldExtract(_11561, int(0u), int(8u))) << 16)) | (int(bitfieldExtract(_11561, int(8u), int(8u))) << 24);
+    uint _11657 = packHalf2x16(vec2(fma(unpackHalf2x16(uint(_11176)).x, 0.0721435546875, unpackHalf2x16(uint(_11629)).x), fma(unpackHalf2x16(uint(_11176)).y, 0.2125244140625, unpackHalf2x16(uint(_11629)).y)));
+    precise float _11659 = _11215 * 0.71484375;
+    precise float _11662 = _11215 * 0.71484375;
+    uint _11667 = packHalf2x16(vec2(_11659, _11662));
+    int _11681 = ((int(bitfieldExtract(_11657, int(16u), int(8u))) | (int(bitfieldExtract(_11657, int(24u), int(8u))) << 8)) | (int(bitfieldExtract(_11667, int(0u), int(8u))) << 16)) | (int(bitfieldExtract(_11667, int(8u), int(8u))) << 24);
+    precise float _11683 = _11339 * 0.71484375;
+    precise float _11686 = _11339 * 0.71484375;
+    uint _11691 = packHalf2x16(vec2(_11683, _11686));
+    uint _11719 = packHalf2x16(vec2(fma(unpackHalf2x16(uint(_11290)).x, 0.0721435546875, unpackHalf2x16(uint(_11681)).x), fma(unpackHalf2x16(uint(_11290)).y, 0.2125244140625, unpackHalf2x16(uint(_11681)).y)));
+    int _11723 = (_7148 * 82) + _7142;
+    int _11737 = ((int(bitfieldExtract(_11719, int(16u), int(8u))) | (int(bitfieldExtract(_11719, int(24u), int(8u))) << 8)) | (int(bitfieldExtract(_11691, int(0u), int(8u))) << 16)) | (int(bitfieldExtract(_11691, int(8u), int(8u))) << 24);
+    int _11738 = _11723 * 2;
+    groupMemoryBarrier();
+    barrier();
+    int _11766 = ((int(bitfieldExtract(_11579, int(0u), int(8u))) | (int(bitfieldExtract(_11579, int(8u), int(8u))) << 8)) | (int(bitfieldExtract(_11344, int(0u), int(8u))) << 16)) | (int(bitfieldExtract(_11344, int(8u), int(8u))) << 24);
+    precise float _11775 = _11610 * abs(_11610);
+    precise float _11779 = _11614 * abs(_11614);
+    uint _11784 = packHalf2x16(vec2(_11775, _11779));
+    precise float _11803 = _9457.x + _11012;
+    precise float _11807 = _9457.y + _11012;
+    int _11810 = _11738 + 328;
+    uint _11812 = uint(_11810) >> 2u;
+    int _11814 = (_11810 & 3) << 3;
+    uint _11824 = atomicAnd(_55[_11812], uint(~(65535 << _11814)));
+    uint _11827 = atomicOr(_55[_11812], uint((int(_11607) & 65535) << _11814));
+    uint _11855 = packHalf2x16(vec2(fma(unpackHalf2x16(uint(_11766)).x, 0.0721435546875, unpackHalf2x16(uint(_11737)).x), fma(unpackHalf2x16(uint(_11766)).y, 0.2125244140625, unpackHalf2x16(uint(_11737)).y)));
+    int _11869 = ((int(bitfieldExtract(_11532, int(0u), int(8u))) | (int(bitfieldExtract(_11532, int(8u), int(8u))) << 8)) | (int(bitfieldExtract(_11784, int(0u), int(8u))) << 16)) | (int(bitfieldExtract(_11784, int(8u), int(8u))) << 24);
+    precise float _11871 = _11779 * 0.71484375;
+    precise float _11874 = _11779 * 0.71484375;
+    uint _11879 = packHalf2x16(vec2(_11871, _11874));
+    uint _11881 = uint(_11738) >> 2u;
+    int _11883 = (_11738 & 3) << 3;
+    uint _11890 = atomicAnd(_55[_11881], uint(~(65535 << _11883)));
+    uint _11893 = atomicOr(_55[_11881], uint(((((int(bitfieldExtract(_11266, int(0u), int(8u))) | (int(bitfieldExtract(_11266, int(8u), int(8u))) << 8)) | (int(bitfieldExtract(_11691, int(16u), int(8u))) << 16)) | (int(bitfieldExtract(_11691, int(24u), int(8u))) << 24)) & 65535) << _11883));
+    precise float _11896 = _9409.z + _10873;
+    precise float _11906 = _11803 * abs(_11803);
+    precise float _11910 = _11807 * abs(_11807);
+    uint _11915 = packHalf2x16(vec2(_11906, _11910));
+    int _11929 = ((int(bitfieldExtract(_11855, int(16u), int(8u))) | (int(bitfieldExtract(_11855, int(24u), int(8u))) << 8)) | (int(bitfieldExtract(_11879, int(0u), int(8u))) << 16)) | (int(bitfieldExtract(_11879, int(8u), int(8u))) << 24);
+    precise float _11938 = _11896 * abs(_11896);
+    precise float _11942 = _11896 * abs(_11896);
+    uint _11947 = packHalf2x16(vec2(_11938, _11942));
+    precise float _11963 = _11910 * 0.71484375;
+    precise float _11966 = _11910 * 0.71484375;
+    uint _11971 = packHalf2x16(vec2(_11963, _11966));
+    int _11972 = _11738 + 32;
+    uint _11974 = uint(_11972) >> 2u;
+    int _11976 = (_11972 & 3) << 3;
+    uint _11983 = atomicAnd(_55[_11974], uint(~(65535 << _11976)));
+    uint _11986 = atomicOr(_55[_11974], uint(((((int(bitfieldExtract(_11372, int(0u), int(8u))) | (int(bitfieldExtract(_11372, int(8u), int(8u))) << 8)) | (int(bitfieldExtract(uint(_11723), int(16u), int(8u))) << 16)) | (int(bitfieldExtract(uint(_11723), int(24u), int(8u))) << 24)) & 65535) << _11976));
+    uint _12014 = packHalf2x16(vec2(fma(unpackHalf2x16(uint(_11869)).x, 0.0721435546875, unpackHalf2x16(uint(_11929)).x), fma(unpackHalf2x16(uint(_11869)).y, 0.2125244140625, unpackHalf2x16(uint(_11929)).y)));
+    int _12028 = ((int(bitfieldExtract(_11947, int(0u), int(8u))) | (int(bitfieldExtract(_11947, int(8u), int(8u))) << 8)) | (int(bitfieldExtract(_11915, int(0u), int(8u))) << 16)) | (int(bitfieldExtract(_11915, int(8u), int(8u))) << 24);
+    precise float _12031 = _9487.x + _11151;
+    precise float _12035 = _9487.y + _11151;
+    int _12039 = _11738 + 424;
+    uint _12041 = uint(_12039) >> 2u;
+    int _12043 = (_12039 & 3) << 3;
+    uint _12050 = atomicAnd(_55[_12041], uint(~(65535 << _12043)));
+    uint _12053 = atomicOr(_55[_12041], uint(((((int(bitfieldExtract(_11855, int(0u), int(8u))) | (int(bitfieldExtract(_11855, int(8u), int(8u))) << 8)) | (int(bitfieldExtract(_11879, int(16u), int(8u))) << 16)) | (int(bitfieldExtract(_11879, int(24u), int(8u))) << 24)) & 65535) << _12043));
+    precise float _12056 = _9457.z + _11012;
+    int _12071 = ((int(bitfieldExtract(_12014, int(16u), int(8u))) | (int(bitfieldExtract(_12014, int(24u), int(8u))) << 8)) | (int(bitfieldExtract(_11971, int(0u), int(8u))) << 16)) | (int(bitfieldExtract(_11971, int(8u), int(8u))) << 24);
+    precise float _12080 = _12031 * abs(_12031);
+    precise float _12084 = _12035 * abs(_12035);
+    uint _12089 = packHalf2x16(vec2(_12080, _12084));
+    int _12092 = _11738 + 656;
+    uint _12094 = uint(_12092) >> 2u;
+    int _12096 = (_12092 & 3) << 3;
+    uint _12104 = atomicAnd(_55[_12094], uint(~(65535 << _12096)));
+    uint _12107 = atomicOr(_55[_12094], uint((int(_12014) & 65535) << _12096));
+    precise float _12110 = _9487.z + _11151;
+    uint _12139 = packHalf2x16(vec2(fma(unpackHalf2x16(uint(_12028)).x, 0.0721435546875, unpackHalf2x16(uint(_12071)).x), fma(unpackHalf2x16(uint(_12028)).y, 0.2125244140625, unpackHalf2x16(uint(_12071)).y)));
+    int _12140 = _11738 + 64;
+    uint _12142 = uint(_12140) >> 2u;
+    int _12144 = (_12140 & 3) << 3;
+    uint _12152 = atomicAnd(_55[_12142], uint(~(65535 << _12144)));
+    uint _12155 = atomicOr(_55[_12142], uint((int(_11444) & 65535) << _12144));
+    precise float _12164 = _12056 * abs(_12056);
+    precise float _12168 = _12056 * abs(_12056);
+    uint _12173 = packHalf2x16(vec2(_12164, _12168));
+    precise float _12175 = _12084 * 0.71484375;
+    precise float _12178 = _12084 * 0.71484375;
+    uint _12183 = packHalf2x16(vec2(_12175, _12178));
+    int _12186 = _11738 + 688;
+    uint _12188 = uint(_12186) >> 2u;
+    int _12190 = (_12186 & 3) << 3;
+    uint _12198 = atomicAnd(_55[_12188], uint(~(65535 << _12190)));
+    uint _12201 = atomicOr(_55[_12188], uint((int(_12139) & 65535) << _12190));
+    precise float _12204 = _9547.x + _11485;
+    precise float _12208 = _9547.y + _11485;
+    int _12223 = ((int(bitfieldExtract(_12173, int(0u), int(8u))) | (int(bitfieldExtract(_12173, int(8u), int(8u))) << 8)) | (int(bitfieldExtract(_12089, int(0u), int(8u))) << 16)) | (int(bitfieldExtract(_12089, int(8u), int(8u))) << 24);
+    precise float _12226 = _9517.x + _10868;
+    precise float _12230 = _9517.y + _10868;
+    int _12245 = ((int(bitfieldExtract(_12139, int(16u), int(8u))) | (int(bitfieldExtract(_12139, int(24u), int(8u))) << 8)) | (int(bitfieldExtract(_12183, int(0u), int(8u))) << 16)) | (int(bitfieldExtract(_12183, int(8u), int(8u))) << 24);
+    precise float _12254 = _12204 * abs(_12204);
+    precise float _12258 = _12208 * abs(_12208);
+    uint _12263 = packHalf2x16(vec2(_12254, _12258));
+    int _12266 = _11738 + 96;
+    uint _12268 = uint(_12266) >> 2u;
+    int _12270 = (_12266 & 3) << 3;
+    uint _12278 = atomicAnd(_55[_12268], uint(~(65535 << _12270)));
+    uint _12281 = atomicOr(_55[_12268], uint((int(_11514) & 65535) << _12270));
+    precise float _12290 = _12110 * abs(_12110);
+    precise float _12294 = _12110 * abs(_12110);
+    uint _12299 = packHalf2x16(vec2(_12290, _12294));
+    uint _12327 = packHalf2x16(vec2(fma(unpackHalf2x16(uint(_12223)).x, 0.0721435546875, unpackHalf2x16(uint(_12245)).x), fma(unpackHalf2x16(uint(_12223)).y, 0.2125244140625, unpackHalf2x16(uint(_12245)).y)));
+    int _12330 = _11738 + 360;
+    uint _12332 = uint(_12330) >> 2u;
+    int _12334 = (_12330 & 3) << 3;
+    uint _12342 = atomicAnd(_55[_12332], uint(~(65535 << _12334)));
+    uint _12345 = atomicOr(_55[_12332], uint((int(_11657) & 65535) << _12334));
+    precise float _12348 = _9517.z + _10868;
+    int _12363 = ((int(bitfieldExtract(_12299, int(0u), int(8u))) | (int(bitfieldExtract(_12299, int(8u), int(8u))) << 8)) | (int(bitfieldExtract(_12263, int(0u), int(8u))) << 16)) | (int(bitfieldExtract(_12263, int(8u), int(8u))) << 24);
+    precise float _12372 = _12226 * abs(_12226);
+    precise float _12376 = _12230 * abs(_12230);
+    uint _12381 = packHalf2x16(vec2(_12372, _12376));
+    int _12384 = _11738 + 392;
+    uint _12386 = uint(_12384) >> 2u;
+    int _12388 = (_12384 & 3) << 3;
+    uint _12396 = atomicAnd(_55[_12386], uint(~(65535 << _12388)));
+    uint _12399 = atomicOr(_55[_12386], uint((int(_11719) & 65535) << _12388));
+    precise float _12401 = _12258 * 0.71484375;
+    precise float _12404 = _12258 * 0.71484375;
+    uint _12409 = packHalf2x16(vec2(_12401, _12404));
+    precise float _12412 = _9547.z + _11485;
+    int _12416 = _11738 + 720;
+    uint _12418 = uint(_12416) >> 2u;
+    int _12420 = (_12416 & 3) << 3;
+    uint _12428 = atomicAnd(_55[_12418], uint(~(65535 << _12420)));
+    uint _12431 = atomicOr(_55[_12418], uint((int(_12327) & 65535) << _12420));
+    precise float _12433 = _12376 * 0.71484375;
+    precise float _12436 = _12376 * 0.71484375;
+    uint _12441 = packHalf2x16(vec2(_12433, _12436));
+    int _12455 = ((int(bitfieldExtract(_12327, int(16u), int(8u))) | (int(bitfieldExtract(_12327, int(24u), int(8u))) << 8)) | (int(bitfieldExtract(_12409, int(0u), int(8u))) << 16)) | (int(bitfieldExtract(_12409, int(8u), int(8u))) << 24);
+    precise float _12464 = _12412 * abs(_12412);
+    precise float _12468 = _12412 * abs(_12412);
+    uint _12473 = packHalf2x16(vec2(_12464, _12468));
+    precise float _12479 = _9577.x + _11456;
+    precise float _12483 = _9577.y + _11456;
+    uint _12512 = packHalf2x16(vec2(fma(unpackHalf2x16(uint(_12363)).x, 0.0721435546875, unpackHalf2x16(uint(_12455)).x), fma(unpackHalf2x16(uint(_12363)).y, 0.2125244140625, unpackHalf2x16(uint(_12455)).y)));
+    int _12526 = ((int(bitfieldExtract(_12473, int(0u), int(8u))) | (int(bitfieldExtract(_12473, int(8u), int(8u))) << 8)) | (int(bitfieldExtract(_12381, int(0u), int(8u))) << 16)) | (int(bitfieldExtract(_12381, int(8u), int(8u))) << 24);
+    precise float _12535 = _12479 * abs(_12479);
+    precise float _12539 = _12483 * abs(_12483);
+    uint _12544 = packHalf2x16(vec2(_12535, _12539));
+    precise float _12547 = _9577.z + _11456;
+    int _12562 = ((int(bitfieldExtract(_12512, int(16u), int(8u))) | (int(bitfieldExtract(_12512, int(24u), int(8u))) << 8)) | (int(bitfieldExtract(_12441, int(0u), int(8u))) << 16)) | (int(bitfieldExtract(_12441, int(8u), int(8u))) << 24);
+    precise float _12571 = _12348 * abs(_12348);
+    precise float _12575 = _12348 * abs(_12348);
+    uint _12580 = packHalf2x16(vec2(_12571, _12575));
+    int _12583 = _11738 + 752;
+    uint _12585 = uint(_12583) >> 2u;
+    int _12587 = (_12583 & 3) << 3;
+    uint _12595 = atomicAnd(_55[_12585], uint(~(65535 << _12587)));
+    uint _12598 = atomicOr(_55[_12585], uint((int(_12512) & 65535) << _12587));
+    precise float _12600 = _12539 * 0.71484375;
+    precise float _12603 = _12539 * 0.71484375;
+    uint _12608 = packHalf2x16(vec2(_12600, _12603));
+    uint _12636 = packHalf2x16(vec2(fma(unpackHalf2x16(uint(_12526)).x, 0.0721435546875, unpackHalf2x16(uint(_12562)).x), fma(unpackHalf2x16(uint(_12526)).y, 0.2125244140625, unpackHalf2x16(uint(_12562)).y)));
+    int _12650 = ((int(bitfieldExtract(_12580, int(0u), int(8u))) | (int(bitfieldExtract(_12580, int(8u), int(8u))) << 8)) | (int(bitfieldExtract(_12544, int(0u), int(8u))) << 16)) | (int(bitfieldExtract(_12544, int(8u), int(8u))) << 24);
+    precise float _12653 = _9607.x + _11536;
+    precise float _12657 = _9607.y + _11536;
+    precise float _12667 = _12547 * abs(_12547);
+    precise float _12671 = _12547 * abs(_12547);
+    uint _12676 = packHalf2x16(vec2(_12667, _12671));
+    int _12690 = ((int(bitfieldExtract(_12636, int(16u), int(8u))) | (int(bitfieldExtract(_12636, int(24u), int(8u))) << 8)) | (int(bitfieldExtract(_12608, int(0u), int(8u))) << 16)) | (int(bitfieldExtract(_12608, int(8u), int(8u))) << 24);
+    precise float _12699 = _12653 * abs(_12653);
+    precise float _12703 = _12657 * abs(_12657);
+    uint _12708 = packHalf2x16(vec2(_12699, _12703));
+    precise float _12713 = _9607.z + _11536;
+    uint _12715 = gl_LocalInvocationID.x >> 4u;
+    uint _12743 = packHalf2x16(vec2(fma(unpackHalf2x16(uint(_12650)).x, 0.0721435546875, unpackHalf2x16(uint(_12690)).x), fma(unpackHalf2x16(uint(_12650)).y, 0.2125244140625, unpackHalf2x16(uint(_12690)).y)));
+    int _12757 = ((int(bitfieldExtract(_12676, int(0u), int(8u))) | (int(bitfieldExtract(_12676, int(8u), int(8u))) << 8)) | (int(bitfieldExtract(_12708, int(0u), int(8u))) << 16)) | (int(bitfieldExtract(_12708, int(8u), int(8u))) << 24);
+    precise float _12759 = _12703 * 0.71484375;
+    precise float _12762 = _12703 * 0.71484375;
+    uint _12767 = packHalf2x16(vec2(_12759, _12762));
+    int _12768 = (floatBitsToInt(_180) & 15) * 4;
+    precise float _12775 = _12713 * abs(_12713);
+    int _12781 = _11738 + 984;
+    uint _12783 = uint(_12781) >> 2u;
+    int _12785 = (_12781 & 3) << 3;
+    uint _12793 = atomicAnd(_55[_12783], uint(~(65535 << _12785)));
+    uint _12796 = atomicOr(_55[_12783], uint((int(_12636) & 65535) << _12785));
+    int _12810 = ((int(bitfieldExtract(_12743, int(16u), int(8u))) | (int(bitfieldExtract(_12743, int(24u), int(8u))) << 8)) | (int(bitfieldExtract(_12767, int(0u), int(8u))) << 16)) | (int(bitfieldExtract(_12767, int(8u), int(8u))) << 24);
+    int _12812 = int(gl_LocalInvocationID.x >> 4u) * 4;
+    int _12813 = (floatBitsToInt(uintBitsToFloat(gl_LocalInvocationID.x)) & 15) * 2;
+    precise float _12837 = fma(unpackHalf2x16(uint(_12757)).y, 0.2125244140625, unpackHalf2x16(uint(_12810)).y);
+    int _12846 = _11738 + 1016;
+    uint _12848 = uint(_12846) >> 2u;
+    int _12850 = (_12846 & 3) << 3;
+    uint _12858 = atomicAnd(_55[_12848], uint(~(65535 << _12850)));
+    uint _12861 = atomicOr(_55[_12848], uint((int(_12743) & 65535) << _12850));
+    int _12867 = (int(_12715) * 164) + _12813;
+    int _12873 = _11738 + 1048;
+    uint _12875 = uint(_12873) >> 2u;
+    int _12877 = (_12873 & 3) << 3;
+    uint _12885 = atomicAnd(_55[_12875], uint(~(65535 << _12877)));
+    uint _12888 = atomicOr(_55[_12875], uint((int(packHalf2x16(vec2(fma(unpackHalf2x16(uint(_12757)).x, 0.0721435546875, unpackHalf2x16(uint(_12810)).x), _12837))) & 65535) << _12877));
+    int _12916 = (max(0, (_12812 + (-1))) * 41) + _12813;
+    int _12922 = _11738 + 1080;
+    uint _12924 = uint(_12922) >> 2u;
+    int _12926 = (_12922 & 3) << 3;
+    uint _12934 = atomicAnd(_55[_12924], uint(~(65535 << _12926)));
+    uint _12937 = atomicOr(_55[_12924], uint((int(packHalf2x16(vec2(fma(_12775, 0.0721435546875, _12837), fma(_12775, 0.0721435546875, _12837)))) & 65535) << _12926));
+    int _12942 = (min((_12812 + 4), 31) * 41) + _12813;
+    int _12943 = ((int(_12715) * 328) + min((_12768 + 4), 63)) * 2;
+    groupMemoryBarrier();
+    barrier();
+    int _12944 = _12943 + 328;
+    uint _12953 = bitfieldExtract(_55[uint(_12944) >> 2u], int(uint((_12944 & 3) << 3)), int(16u));
+    int _12954 = ((int(_12715) * 328) + max(0, (_12768 + (-1)))) * 2;
+    uint _12960 = uint((_12867 * 4) + 496) >> 2u;
+    uint _12962 = _55[_12960];
+    _31 _12965 = _34(_44._m6[0u])._m0[2u];
+    precise float _12971 = uintBitsToFloat(_12965._m0[0].x) * (-0.125);
+    uint _12976 = uint((_12942 * 4) + 4) >> 2u;
+    _31 _12981 = _34(_44._m6[0u])._m0[2u];
+    precise float _12985 = uintBitsToFloat(_12981._m0[0].x) * 0.5;
+    uint _12992 = uint((_12867 * 4) + 492) >> 2u;
+    uint _12994 = _55[_12992];
+    uint _12998 = uint(_12942 * 4) >> 2u;
+    uint _13005 = uint((_12867 * 4) + 328) >> 2u;
+    uint _13007 = _55[_13005];
+    uint _13011 = uint(int(_13005) + 1);
+    uint _13013 = _55[_13011];
+    int _13015 = _12954 + 492;
+    uint _13024 = bitfieldExtract(_55[uint(_13015) >> 2u], int(uint((_13015 & 3) << 3)), int(16u));
+    int _13025 = _12943 + 164;
+    uint _13034 = bitfieldExtract(_55[uint(_13025) >> 2u], int(uint((_13025 & 3) << 3)), int(16u));
+    int _13035 = _12954 + 328;
+    uint _13044 = bitfieldExtract(_55[uint(_13035) >> 2u], int(uint((_13035 & 3) << 3)), int(16u));
+    int _13058 = ((int(bitfieldExtract(_12962, int(16u), int(8u))) | (int(bitfieldExtract(_12962, int(24u), int(8u))) << 8)) | (int(bitfieldExtract(_12953, int(0u), int(8u))) << 16)) | (int(bitfieldExtract(_12953, int(8u), int(8u))) << 24);
+    precise float _13067 = unpackHalf2x16(_55[_12976]).x * _12971;
+    precise float _13071 = unpackHalf2x16(_55[_12976]).y * _12971;
+    precise float _13083 = unpackHalf2x16(uint(_13058)).x * _12971;
+    precise float _13087 = unpackHalf2x16(uint(_13058)).y * _12971;
+    uint _13092 = packHalf2x16(vec2(_13083, _13087));
+    int _13122 = ((int(bitfieldExtract(_12994, int(16u), int(8u))) | (int(bitfieldExtract(_12994, int(24u), int(8u))) << 8)) | (int(bitfieldExtract(_12962, int(0u), int(8u))) << 16)) | (int(bitfieldExtract(_12962, int(8u), int(8u))) << 24);
+    uint _13128 = uint((_12867 * 4) + 168) >> 2u;
+    uint _13130 = _55[_13128];
+    precise float _13140 = unpackHalf2x16(_55[_12998]).x * _12971;
+    precise float _13144 = unpackHalf2x16(_55[_12998]).y * _12971;
+    precise float _13156 = unpackHalf2x16(uint(_13122)).x * _12971;
+    precise float _13160 = unpackHalf2x16(uint(_13122)).y * _12971;
+    uint _13165 = packHalf2x16(vec2(_13156, _13160));
+    precise float _13174 = unpackHalf2x16(_13013).x * _12971;
+    precise float _13178 = unpackHalf2x16(_13013).y * _12971;
+    uint _13183 = packHalf2x16(vec2(_13174, _13178));
+    int _13197 = ((int(bitfieldExtract(_13007, int(16u), int(8u))) | (int(bitfieldExtract(_13007, int(24u), int(8u))) << 8)) | (int(bitfieldExtract(_13013, int(0u), int(8u))) << 16)) | (int(bitfieldExtract(_13013, int(8u), int(8u))) << 24);
+    int _13227 = ((int(bitfieldExtract(_13165, int(16u), int(8u))) | (int(bitfieldExtract(_13165, int(24u), int(8u))) << 8)) | (int(bitfieldExtract(_13092, int(0u), int(8u))) << 16)) | (int(bitfieldExtract(_13092, int(8u), int(8u))) << 24);
+    uint _13231 = uint((_12867 * 4) + 164) >> 2u;
+    uint _13233 = _55[_13231];
+    int _13248 = ((int(bitfieldExtract(_13183, int(16u), int(8u))) | (int(bitfieldExtract(_13183, int(24u), int(8u))) << 8)) | (int(bitfieldExtract(_13092, int(16u), int(8u))) << 16)) | (int(bitfieldExtract(_13092, int(24u), int(8u))) << 24);
+    int _13262 = ((int(bitfieldExtract(_13024, int(0u), int(8u))) | (int(bitfieldExtract(_13024, int(8u), int(8u))) << 8)) | (int(bitfieldExtract(_12994, int(0u), int(8u))) << 16)) | (int(bitfieldExtract(_12994, int(8u), int(8u))) << 24);
+    int _13276 = ((int(bitfieldExtract(_13034, int(0u), int(8u))) | (int(bitfieldExtract(_13034, int(8u), int(8u))) << 8)) | (int(bitfieldExtract(_12994, int(0u), int(8u))) << 16)) | (int(bitfieldExtract(_12994, int(8u), int(8u))) << 24);
+    uint _13306 = _55[uint(_12954) >> 2u];
+    uint _13311 = bitfieldExtract(_13306, int(uint((_12954 & 3) << 3)), int(16u));
+    int _13343 = ((int(bitfieldExtract(_13044, int(0u), int(8u))) | (int(bitfieldExtract(_13044, int(8u), int(8u))) << 8)) | (int(bitfieldExtract(_13007, int(0u), int(8u))) << 16)) | (int(bitfieldExtract(_13007, int(8u), int(8u))) << 24);
+    precise float _13370 = fma(unpackHalf2x16(_12994).x, _12985, _13140) + fma(unpackHalf2x16(uint(_13262)).x, _12971, _13156);
+    precise float _13374 = fma(unpackHalf2x16(_12994).y, _12985, _13144) + fma(unpackHalf2x16(uint(_13262)).y, _12971, _13160);
+    uint _13384 = bitfieldExtract(_55[uint(_12943) >> 2u], int(uint((_12943 & 3) << 3)), int(16u));
+    precise float _13387 = fma(unpackHalf2x16(_13013).x, _12985, unpackHalf2x16(uint(_13227)).x) + fma(unpackHalf2x16(uint(_13197)).x, _12971, unpackHalf2x16(uint(_13248)).x);
+    precise float _13391 = fma(unpackHalf2x16(_13013).y, _12985, unpackHalf2x16(uint(_13227)).y) + fma(unpackHalf2x16(uint(_13197)).y, _12971, unpackHalf2x16(uint(_13248)).y);
+    precise float _13401 = unpackHalf2x16(_13007).x * _12971;
+    precise float _13405 = unpackHalf2x16(_13007).y * _12971;
+    uint _13410 = packHalf2x16(vec2(_13401, _13405));
+    uint _13413 = uint(_12867 * 4) >> 2u;
+    uint _13415 = _55[_13413];
+    uint _13419 = uint(int(_13413) + 1);
+    uint _13421 = _55[_13419];
+    precise float _13433 = unpackHalf2x16(uint(_13276)).x * _12971;
+    precise float _13437 = unpackHalf2x16(uint(_13276)).y * _12971;
+    uint _13442 = packHalf2x16(vec2(_13433, _13437));
+    int _13476 = ((int(bitfieldExtract(_13410, int(16u), int(8u))) | (int(bitfieldExtract(_13410, int(24u), int(8u))) << 8)) | (int(bitfieldExtract(_13183, int(0u), int(8u))) << 16)) | (int(bitfieldExtract(_13183, int(8u), int(8u))) << 24);
+    int _13477 = _12943 + 492;
+    int _13500 = ((int(bitfieldExtract(_13442, int(16u), int(8u))) | (int(bitfieldExtract(_13442, int(24u), int(8u))) << 8)) | (int(bitfieldExtract(_13165, int(0u), int(8u))) << 16)) | (int(bitfieldExtract(_13165, int(8u), int(8u))) << 24);
+    int _13551 = _12954 + 164;
+    uint _13555 = _55[uint(_13551) >> 2u];
+    uint _13560 = bitfieldExtract(_13555, int(uint((_13551 & 3) << 3)), int(16u));
+    precise float _13579 = fma(unpackHalf2x16(_13007).x, _12985, unpackHalf2x16(uint(_13500)).x) + fma(unpackHalf2x16(uint(_13343)).x, _12971, unpackHalf2x16(uint(_13476)).x);
+    precise float _13583 = fma(unpackHalf2x16(_13007).y, _12985, unpackHalf2x16(uint(_13500)).y) + fma(unpackHalf2x16(uint(_13343)).y, _12971, unpackHalf2x16(uint(_13476)).y);
+    uint _13588 = uint((_12916 * 4) + 4) >> 2u;
+    uint _13590 = _55[_13588];
+    precise float _13600 = unpackHalf2x16(_13130).x * _12971;
+    precise float _13604 = unpackHalf2x16(_13130).y * _12971;
+    uint _13609 = packHalf2x16(vec2(_13600, _13604));
+    int _13623 = ((int(bitfieldExtract(_13609, int(16u), int(8u))) | (int(bitfieldExtract(_13609, int(24u), int(8u))) << 8)) | (int(bitfieldExtract(_13442, int(0u), int(8u))) << 16)) | (int(bitfieldExtract(_13442, int(8u), int(8u))) << 24);
+    int _13637 = ((int(bitfieldExtract(_13233, int(16u), int(8u))) | (int(bitfieldExtract(_13233, int(24u), int(8u))) << 8)) | (int(bitfieldExtract(_13130, int(0u), int(8u))) << 16)) | (int(bitfieldExtract(_13130, int(8u), int(8u))) << 24);
+    precise float _13666 = fma(unpackHalf2x16(_13130).x, _12985, _13174) + fma(unpackHalf2x16(uint(_13637)).x, _12971, unpackHalf2x16(uint(_13623)).x);
+    precise float _13670 = fma(unpackHalf2x16(_13130).y, _12985, _13178) + fma(unpackHalf2x16(uint(_13637)).y, _12971, unpackHalf2x16(uint(_13623)).y);
+    int _13685 = ((int(bitfieldExtract(_13421, int(16u), int(8u))) | (int(bitfieldExtract(_13421, int(24u), int(8u))) << 8)) | (int(bitfieldExtract(_13384, int(0u), int(8u))) << 16)) | (int(bitfieldExtract(_13384, int(8u), int(8u))) << 24);
+    int _13699 = ((int(bitfieldExtract(_13311, int(0u), int(8u))) | (int(bitfieldExtract(_13311, int(8u), int(8u))) << 8)) | (int(bitfieldExtract(_13415, int(0u), int(8u))) << 16)) | (int(bitfieldExtract(_13415, int(8u), int(8u))) << 24);
+    precise float _13710 = unpackHalf2x16(uint(_13685)).x * _12971;
+    precise float _13714 = unpackHalf2x16(uint(_13685)).y * _12971;
+    int _13729 = ((int(bitfieldExtract(_13415, int(16u), int(8u))) | (int(bitfieldExtract(_13415, int(24u), int(8u))) << 8)) | (int(bitfieldExtract(_13421, int(0u), int(8u))) << 16)) | (int(bitfieldExtract(_13421, int(8u), int(8u))) << 24);
+    precise float _13740 = unpackHalf2x16(uint(_13729)).x * _12971;
+    precise float _13744 = unpackHalf2x16(uint(_13729)).y * _12971;
+    int _13759 = ((int(bitfieldExtract(_13560, int(0u), int(8u))) | (int(bitfieldExtract(_13560, int(8u), int(8u))) << 8)) | (int(bitfieldExtract(_13233, int(0u), int(8u))) << 16)) | (int(bitfieldExtract(_13233, int(8u), int(8u))) << 24);
+    uint _13798 = uint(_12916 * 4) >> 2u;
+    uint _13800 = _55[_13798];
+    precise float _13810 = unpackHalf2x16(_13233).x * _12971;
+    precise float _13814 = unpackHalf2x16(_13233).y * _12971;
+    uint _13819 = packHalf2x16(vec2(_13810, _13814));
+    int _13833 = ((int(bitfieldExtract(_13819, int(16u), int(8u))) | (int(bitfieldExtract(_13819, int(24u), int(8u))) << 8)) | (int(bitfieldExtract(_13609, int(0u), int(8u))) << 16)) | (int(bitfieldExtract(_13609, int(8u), int(8u))) << 24);
+    precise float _13852 = fma(unpackHalf2x16(_13421).x, _12985, _13600) + fma(unpackHalf2x16(uint(_13729)).x, _12971, _13710);
+    precise float _13856 = fma(unpackHalf2x16(_13421).y, _12985, _13604) + fma(unpackHalf2x16(uint(_13729)).y, _12971, _13714);
+    vec2 _13858 = unpackHalf2x16(bitfieldExtract(_55[uint(_13477) >> 2u], int(uint((_13477 & 3) << 3)), int(16u)));
+    float _13859 = _13858.x;
+    precise float _13863 = _13859 * _12971;
+    precise float _13867 = _13859 * _12971;
+    uint _13872 = packHalf2x16(vec2(_13863, _13867));
+    int _13916 = ((int(bitfieldExtract(_13092, int(0u), int(8u))) | (int(bitfieldExtract(_13092, int(8u), int(8u))) << 8)) | (int(bitfieldExtract(_13872, int(0u), int(8u))) << 16)) | (int(bitfieldExtract(_13872, int(8u), int(8u))) << 24);
+    _31 _13918 = _34(_44._m6[0u])._m0[1u];
+    _31 _13924 = _34(_44._m6[0u])._m0[1u];
+    _31 _13956 = _34(_44._m6[0u])._m0[1u];
+    uint _13960 = min(uint(((-floatBitsToInt(_187)) * int(_13918._m0[1].z)) + int(_13924._m0[3].x)), _13956._m0[1].z);
+    groupMemoryBarrier();
+    barrier();
+    bool _13962 = uint(_7142) >= _13960;
+    precise float _13965 = fma(unpackHalf2x16(_12962).x, _12985, _13067) + fma(unpackHalf2x16(uint(_13122)).x, _12971, unpackHalf2x16(uint(_13916)).x);
+    precise float _13969 = fma(unpackHalf2x16(_12962).y, _12985, _13071) + fma(unpackHalf2x16(uint(_13122)).y, _12971, unpackHalf2x16(uint(_13916)).y);
+    _31 _14004 = _34(_44._m6[0u])._m0[1u];
+    _31 _14011 = _34(_44._m6[0u])._m0[1u];
+    precise float _14018 = fma(unpackHalf2x16(_13233).x, _12985, _13401) + fma(unpackHalf2x16(uint(_13759)).x, _12971, unpackHalf2x16(uint(_13833)).x);
+    precise float _14022 = fma(unpackHalf2x16(_13233).y, _12985, _13405) + fma(unpackHalf2x16(uint(_13759)).y, _12971, unpackHalf2x16(uint(_13833)).y);
+    precise float _14026 = fma(unpackHalf2x16(_13415).x, _12985, _13810) + fma(unpackHalf2x16(uint(_13699)).x, _12971, _13740);
+    precise float _14030 = fma(unpackHalf2x16(_13415).y, _12985, _13814) + fma(unpackHalf2x16(uint(_13699)).y, _12971, _13744);
+    uint _14051 = packHalf2x16(vec2(fma(unpackHalf2x16(_13590).x, _12971, _13852), fma(unpackHalf2x16(_13590).y, _12971, _13856)));
+    uint _14114 = uint(_12867 * 4) >> 2u;
+    _55[_14114] = packHalf2x16(vec2(fma(unpackHalf2x16(_13800).x, _12971, _14026), fma(unpackHalf2x16(_13800).y, _12971, _14030)));
+    _55[uint(int(_14114) + 1)] = _14051;
+    _55[uint((_12867 * 4) + 164) >> 2u] = packHalf2x16(vec2(fma(unpackHalf2x16(_13415).x, _12971, _14018), fma(unpackHalf2x16(_13415).y, _12971, _14022)));
+    _31 _14186 = _34(_44._m6[0u])._m0[1u];
+    uint _14190 = min(uint(((-floatBitsToInt(_184)) * int(_14004._m0[1].w)) + int(_14011._m0[3].y)), _14186._m0[1].w);
+    _55[uint((_12867 * 4) + 492) >> 2u] = packHalf2x16(vec2(fma(unpackHalf2x16(_13007).x, _12971, _13370), fma(unpackHalf2x16(_13007).y, _12971, _13374)));
+    bool _14197 = uint(_7148) >= _14190;
+    uint _14201 = uint((_12867 * 4) + 328) >> 2u;
+    _55[_14201] = packHalf2x16(vec2(fma(unpackHalf2x16(_13233).x, _12971, _13579), fma(unpackHalf2x16(_13233).y, _12971, _13583)));
+    _55[uint(int(_14201) + 1)] = packHalf2x16(vec2(fma(unpackHalf2x16(_13130).x, _12971, _13387), fma(unpackHalf2x16(_13130).y, _12971, _13391)));
+    _55[uint((_12867 * 4) + 168) >> 2u] = packHalf2x16(vec2(fma(unpackHalf2x16(_13421).x, _12971, _13666), fma(unpackHalf2x16(_13421).y, _12971, _13670)));
+    _55[uint((_12867 * 4) + 496) >> 2u] = packHalf2x16(vec2(fma(unpackHalf2x16(_13013).x, _12971, _13965), fma(unpackHalf2x16(_13013).y, _12971, _13969)));
+    uint _14225 = bitfieldExtract(_55[uint(_11738) >> 2u], int(uint((_11738 & 3) << 3)), int(16u));
+    bool _14229 = (uint(_7148) < _14190) && (!_13962);
+    bool _14233 = (uint(_7145) < _13960) && (!_14197);
+    int _14234 = _11738 + 32;
+    uint _14243 = bitfieldExtract(_55[uint(_14234) >> 2u], int(uint((_14234 & 3) << 3)), int(16u));
+    bool _14247 = (uint(_7678) < _13960) && (!_14197);
+    bool _14249 = uint(_7678) >= _13960;
+    int _14250 = _11738 + 328;
+    uint _14259 = bitfieldExtract(_55[uint(_14250) >> 2u], int(uint((_14250 & 3) << 3)), int(16u));
+    bool _14263 = (uint(_7680) < _13960) && (!_14197);
+    _31 _14265 = _34(_44._m6[0u])._m0[0u];
+    int _14269 = _8060 + int(_14265._m0[2].x);
+    int _14270 = _11738 + 64;
+    uint _14279 = bitfieldExtract(_55[uint(_14270) >> 2u], int(uint((_14270 & 3) << 3)), int(16u));
+    bool _14281 = uint(_7145) >= _13960;
+    float _86 = uintBitsToFloat(_13421);
+    if (_14229)
+    {
+        _86 = 1.0;
+    }
+    float _87 = intBitsToFloat(_7678);
+    if (_14229)
+    {
+        _31 _14289 = _34(_44._m6[0u])._m0[0u];
+        _87 = intBitsToFloat(_8020 + int(_14289._m0[2].x));
+    }
+    int _14296 = _11738 + 96;
+    uint _14305 = bitfieldExtract(_55[uint(_14296) >> 2u], int(uint((_14296 & 3) << 3)), int(16u));
+    float _88 = uintBitsToFloat(_14051);
+    if (_14233)
+    {
+        _88 = 1.0;
+    }
+    int _14310 = _11738 + 360;
+    uint _14319 = bitfieldExtract(_55[uint(_14310) >> 2u], int(uint((_14310 & 3) << 3)), int(16u));
+    vec2 _14320 = unpackHalf2x16(_14225);
+    float _14321 = _14320.x;
+    precise float _14325 = _10226 + _14321;
+    precise float _14329 = _10230 + _14321;
+    float _89 = uintBitsToFloat(packHalf2x16(vec2(_10226, _10230)));
+    if (_14229)
+    {
+        _31 _14340 = _34(_44._m6[0u])._m0[0u];
+        _89 = intBitsToFloat(_8764 + int(_14340._m0[2].y));
+    }
+    vec2 _14348 = unpackHalf2x16(uint(_10439));
+    float _14349 = _14348.x;
+    vec2 _14351 = unpackHalf2x16(_14225);
+    float _14352 = _14351.x;
+    precise float _14356 = _14349 + _14352;
+    precise float _14360 = _14349 + _14352;
+    float _90 = intBitsToFloat(_10439);
+    if (_14233)
+    {
+        _31 _14370 = _34(_44._m6[0u])._m0[0u];
+        _90 = intBitsToFloat(_8031 + int(_14370._m0[2].x));
+    }
+    vec2 _14377 = unpackHalf2x16(_14243);
+    float _14378 = _14377.x;
+    precise float _14382 = _10348 + _14378;
+    precise float _14386 = _10352 + _14378;
+    float _91 = uintBitsToFloat(_14225);
+    if (_14229)
+    {
+        precise float _14398 = (-0.0) + _14325;
+        _91 = _14398;
+    }
+    vec2 _14402 = unpackHalf2x16(uint(_10640));
+    float _14403 = _14402.x;
+    vec2 _14405 = unpackHalf2x16(_14243);
+    float _14406 = _14405.x;
+    precise float _14410 = _14403 + _14406;
+    precise float _14414 = _14403 + _14406;
+    float _92 = uintBitsToFloat(packHalf2x16(vec2(_14325, _14329)));
+    if (_14229)
+    {
+        precise float _14424 = (-0.0) + _14329;
+        _92 = _14424;
+    }
+    vec2 _14427 = unpackHalf2x16(_14259);
+    float _14428 = _14427.x;
+    precise float _14432 = _10748 + _14428;
+    precise float _14436 = _10752 + _14428;
+    float _93 = uintBitsToFloat(packHalf2x16(vec2(_14356, _14360)));
+    if (_14229)
+    {
+        precise float _14446 = (-0.0) + _14356;
+        _93 = _14446;
+    }
+    precise float _14458 = unpackHalf2x16(uint(_11049)).x + unpackHalf2x16(_14259).x;
+    float _94 = uintBitsToFloat(_14243);
+    if (_14233)
+    {
+        precise float _14464 = (-0.0) + _14382;
+        _94 = _14464;
+    }
+    int _14467 = _11738 + 392;
+    uint _14476 = bitfieldExtract(_55[uint(_14467) >> 2u], int(uint((_14467 & 3) << 3)), int(16u));
+    if (_14229)
+    {
+        imageStore(_74, ivec2(int(floatBitsToUint(_87)), int(floatBitsToUint(_89))), vec4(_91, _92, _93, _86));
+    }
+    bool _14494 = (uint(_7566) < _14190) && (!_13962);
+    vec2 _14495 = unpackHalf2x16(_14279);
+    float _14496 = _14495.x;
+    precise float _14500 = _10581 + _14496;
+    precise float _14504 = _10585 + _14496;
+    float _95 = uintBitsToFloat(_10357);
+    if (_14233)
+    {
+        _31 _14510 = _34(_44._m6[0u])._m0[0u];
+        _95 = intBitsToFloat(_8764 + int(_14510._m0[2].y));
+    }
+    precise float _14526 = unpackHalf2x16(uint(_10739)).x + unpackHalf2x16(_14279).x;
+    float _96 = uintBitsToFloat(packHalf2x16(vec2(_14382, _14386)));
+    if (_14233)
+    {
+        precise float _14532 = (-0.0) + _14386;
+        _96 = _14532;
+    }
+    vec2 _14535 = unpackHalf2x16(_14305);
+    float _14536 = _14535.x;
+    precise float _14540 = _10676 + _14536;
+    precise float _14544 = _10680 + _14536;
+    float _97 = uintBitsToFloat(packHalf2x16(vec2(_14410, _14414)));
+    if (_14233)
+    {
+        precise float _14550 = (-0.0) + _14410;
+        _97 = _14550;
+    }
+    precise float _14562 = unpackHalf2x16(uint(_10837)).x + unpackHalf2x16(_14305).x;
+    float _98 = intBitsToFloat(_10739);
+    if (_14247)
+    {
+        _31 _14568 = _34(_44._m6[0u])._m0[0u];
+        _98 = intBitsToFloat(_8764 + int(_14568._m0[2].y));
+    }
+    vec2 _14575 = unpackHalf2x16(_14319);
+    float _14576 = _14575.x;
+    precise float _14580 = _10941 + _14576;
+    precise float _14584 = _10945 + _14576;
+    if (_14233)
+    {
+        imageStore(_74, ivec2(int(floatBitsToUint(_90)), int(floatBitsToUint(_95))), vec4(_94, _96, _97, _88));
+    }
+    float _99 = uintBitsToFloat(_10590);
+    if (_14247)
+    {
+        _31 _14603 = _34(_44._m6[0u])._m0[0u];
+        _99 = intBitsToFloat(_8049 + int(_14603._m0[2].x));
+    }
+    precise float _14619 = unpackHalf2x16(uint(_11176)).x + unpackHalf2x16(_14319).x;
+    float _100 = intBitsToFloat(_8764);
+    if (_14263)
+    {
+        _31 _14625 = _34(_44._m6[0u])._m0[0u];
+        _100 = intBitsToFloat(_8764 + int(_14625._m0[2].y));
+    }
+    float _101 = uintBitsToFloat(_10685);
+    if (_14494)
+    {
+        _31 _14636 = _34(_44._m6[0u])._m0[0u];
+        _101 = intBitsToFloat(_8020 + int(_14636._m0[2].x));
+    }
+    float _102 = intBitsToFloat(_10837);
+    if (_14494)
+    {
+        _31 _14647 = _34(_44._m6[0u])._m0[0u];
+        _102 = intBitsToFloat(_8911 + int(_14647._m0[2].y));
+    }
+    float _103 = _86;
+    if (_14247)
+    {
+        _103 = 1.0;
+    }
+    bool _14658 = uint(_7680) >= _13960;
+    float _104 = _91;
+    if (_14247)
+    {
+        precise float _14662 = (-0.0) + _14500;
+        _104 = _14662;
+    }
+    int _14665 = _11738 + 424;
+    uint _14674 = bitfieldExtract(_55[uint(_14665) >> 2u], int(uint((_14665 & 3) << 3)), int(16u));
+    float _105 = _92;
+    if (_14247)
+    {
+        precise float _14678 = (-0.0) + _14504;
+        _105 = _14678;
+    }
+    float _106 = _93;
+    if (_14247)
+    {
+        precise float _14684 = (-0.0) + _14526;
+        _106 = _14684;
+    }
+    float _107 = _87;
+    if (_14494)
+    {
+        precise float _14690 = (-0.0) + _14432;
+        _107 = _14690;
+    }
+    float _108 = _89;
+    if (_14494)
+    {
+        precise float _14696 = (-0.0) + _14436;
+        _108 = _14696;
+    }
+    if (_14247)
+    {
+        imageStore(_74, ivec2(int(floatBitsToUint(_99)), int(floatBitsToUint(_98))), vec4(_104, _105, _106, _103));
+    }
+    float _109 = _88;
+    if (_14263)
+    {
+        _109 = 1.0;
+    }
+    bool _14718 = (uint(_7566) < _14190) && (!_14281);
+    float _110 = _94;
+    if (_14263)
+    {
+        precise float _14722 = (-0.0) + _14540;
+        _110 = _14722;
+    }
+    float _111 = _96;
+    if (_14263)
+    {
+        precise float _14728 = (-0.0) + _14544;
+        _111 = _14728;
+    }
+    float _112 = _97;
+    if (_14263)
+    {
+        precise float _14734 = (-0.0) + _14562;
+        _112 = _14734;
+    }
+    vec2 _14737 = unpackHalf2x16(_14476);
+    float _14738 = _14737.x;
+    precise float _14742 = _11094 + _14738;
+    precise float _14746 = _11098 + _14738;
+    float _113 = _95;
+    if (_14494)
+    {
+        _113 = 1.0;
+    }
+    float _114 = _90;
+    if (_14494)
+    {
+        precise float _14754 = (-0.0) + _14458;
+        _114 = _14754;
+    }
+    if (_14263)
+    {
+        imageStore(_74, ivec2(_14269, int(floatBitsToUint(_100))), vec4(_110, _111, _112, _109));
+    }
+    bool _14772 = (uint(_7566) < _14190) && (!_14249);
+    if (_14494)
+    {
+        imageStore(_74, ivec2(int(floatBitsToUint(_101)), int(floatBitsToUint(_102))), vec4(_107, _108, _114, _113));
+    }
+    bool _14789 = (uint(_7566) < _14190) && (!_14658);
+    int _14790 = _11738 + 656;
+    uint _14799 = bitfieldExtract(_55[uint(_14790) >> 2u], int(uint((_14790 & 3) << 3)), int(16u));
+    float _115 = uintBitsToFloat(packHalf2x16(vec2(_14432, _14436)));
+    if (_14718)
+    {
+        _31 _14804 = _34(_44._m6[0u])._m0[0u];
+        _115 = intBitsToFloat(_8031 + int(_14804._m0[2].x));
+    }
+    float _116 = _103;
+    if (_14718)
+    {
+        _116 = 1.0;
+    }
+    float _117 = uintBitsToFloat(_13960);
+    if (_14718)
+    {
+        _31 _14818 = _34(_44._m6[0u])._m0[0u];
+        _117 = intBitsToFloat(_8911 + int(_14818._m0[2].y));
+    }
+    float _118 = _104;
+    if (_14718)
+    {
+        precise float _14828 = (-0.0) + _14580;
+        _118 = _14828;
+    }
+    float _119 = _105;
+    if (_14718)
+    {
+        precise float _14834 = (-0.0) + _14584;
+        _119 = _14834;
+    }
+    float _120 = _106;
+    if (_14718)
+    {
+        precise float _14840 = (-0.0) + _14619;
+        _120 = _14840;
+    }
+    float _121 = _98;
+    if (_14789)
+    {
+        _31 _14846 = _34(_44._m6[0u])._m0[0u];
+        _121 = intBitsToFloat(_8911 + int(_14846._m0[2].y));
+    }
+    if (_14718)
+    {
+        imageStore(_74, ivec2(int(floatBitsToUint(_115)), int(floatBitsToUint(_117))), vec4(_118, _119, _120, _116));
+    }
+    bool _14869 = (uint(_7679) < _14190) && (!_13962);
+    int _14870 = _11738 + 752;
+    uint _14879 = bitfieldExtract(_55[uint(_14870) >> 2u], int(uint((_14870 & 3) << 3)), int(16u));
+    float _122 = _110;
+    if (_14772)
+    {
+        _31 _14883 = _34(_44._m6[0u])._m0[0u];
+        _122 = intBitsToFloat(_8049 + int(_14883._m0[2].x));
+    }
+    vec2 _14890 = unpackHalf2x16(_14674);
+    float _14891 = _14890.x;
+    precise float _14895 = _11211 + _14891;
+    precise float _14899 = _11215 + _14891;
+    float _123 = _108;
+    if (_14772)
+    {
+        precise float _14908 = (-0.0) + _14746;
+        _123 = _14908;
+    }
+    vec2 _14912 = unpackHalf2x16(uint(_11290));
+    float _14913 = _14912.x;
+    vec2 _14915 = unpackHalf2x16(_14476);
+    float _14916 = _14915.x;
+    precise float _14920 = _14913 + _14916;
+    precise float _14924 = _14913 + _14916;
+    float _124 = _111;
+    if (_14772)
+    {
+        _31 _14933 = _34(_44._m6[0u])._m0[0u];
+        _124 = intBitsToFloat(_8911 + int(_14933._m0[2].y));
+    }
+    float _125 = _113;
+    if (_14772)
+    {
+        _125 = 1.0;
+    }
+    bool _14946 = (uint(_7681) < _14190) && (!_13962);
+    float _126 = _107;
+    if (_14772)
+    {
+        precise float _14950 = (-0.0) + _14742;
+        _126 = _14950;
+    }
+    float _127 = uintBitsToFloat(packHalf2x16(vec2(_14920, _14924)));
+    if (_14772)
+    {
+        precise float _14957 = (-0.0) + _14920;
+        _127 = _14957;
+    }
+    float _128 = _109;
+    if (_14869)
+    {
+        _128 = 1.0;
+    }
+    if (_14772)
+    {
+        imageStore(_74, ivec2(int(floatBitsToUint(_122)), int(floatBitsToUint(_124))), vec4(_126, _123, _127, _125));
+    }
+    bool _14979 = (uint(_7679) < _14190) && (!_14281);
+    bool _14983 = (uint(_7681) < _14190) && (!_14281);
+    vec2 _14985 = unpackHalf2x16(uint(_11766));
+    float _14986 = _14985.x;
+    vec2 _14988 = unpackHalf2x16(_14674);
+    float _14989 = _14988.x;
+    precise float _14993 = _14986 + _14989;
+    precise float _14997 = _14986 + _14989;
+    float _129 = _116;
+    if (_14789)
+    {
+        _129 = 1.0;
+    }
+    float _130 = intBitsToFloat(_11766);
+    if (_14869)
+    {
+        _31 _15010 = _34(_44._m6[0u])._m0[0u];
+        _130 = intBitsToFloat(_8786 + int(_15010._m0[2].y));
+    }
+    float _131 = _118;
+    if (_14789)
+    {
+        precise float _15020 = (-0.0) + _14895;
+        _131 = _15020;
+    }
+    float _132 = _119;
+    if (_14789)
+    {
+        precise float _15026 = (-0.0) + _14899;
+        _132 = _15026;
+    }
+    float _133 = uintBitsToFloat(packHalf2x16(vec2(_14993, _14997)));
+    if (_14789)
+    {
+        precise float _15033 = (-0.0) + _14993;
+        _133 = _15033;
+    }
+    vec2 _15036 = unpackHalf2x16(_14799);
+    float _15037 = _15036.x;
+    precise float _15041 = _11335 + _15037;
+    precise float _15045 = _11339 + _15037;
+    vec2 _15052 = unpackHalf2x16(uint(_11869));
+    float _15053 = _15052.x;
+    vec2 _15055 = unpackHalf2x16(_14799);
+    float _15056 = _15055.x;
+    precise float _15060 = _15053 + _15056;
+    precise float _15064 = _15053 + _15056;
+    float _134 = intBitsToFloat(_11869);
+    if (_14869)
+    {
+        _31 _15074 = _34(_44._m6[0u])._m0[0u];
+        _134 = intBitsToFloat(_8020 + int(_15074._m0[2].x));
+    }
+    int _15081 = _11738 + 984;
+    uint _15090 = bitfieldExtract(_55[uint(_15081) >> 2u], int(uint((_15081 & 3) << 3)), int(16u));
+    if (_14789)
+    {
+        imageStore(_74, ivec2(_14269, int(floatBitsToUint(_121))), vec4(_131, _132, _133, _129));
+    }
+    bool _15106 = (uint(_7679) < _14190) && (!_14249);
+    float _135 = uintBitsToFloat(packHalf2x16(vec2(_15060, _15064)));
+    if (_14869)
+    {
+        precise float _15111 = (-0.0) + _15060;
+        _135 = _15111;
+    }
+    int _15114 = _11738 + 688;
+    uint _15123 = bitfieldExtract(_55[uint(_15114) >> 2u], int(uint((_15114 & 3) << 3)), int(16u));
+    float _136 = _122;
+    if (_14869)
+    {
+        precise float _15127 = (-0.0) + _15041;
+        _136 = _15127;
+    }
+    bool _15133 = (uint(_7681) < _14190) && (!_14249);
+    float _137 = _124;
+    if (_14869)
+    {
+        precise float _15137 = (-0.0) + _15045;
+        _137 = _15137;
+    }
+    int _15140 = _11738 + 720;
+    uint _15149 = bitfieldExtract(_55[uint(_15140) >> 2u], int(uint((_15140 & 3) << 3)), int(16u));
+    vec2 _15150 = unpackHalf2x16(_14879);
+    float _15151 = _15150.x;
+    precise float _15155 = _12080 + _15151;
+    precise float _15159 = _12084 + _15151;
+    if (_14869)
+    {
+        imageStore(_74, ivec2(int(floatBitsToUint(_134)), int(floatBitsToUint(_130))), vec4(_136, _137, _135, _128));
+    }
+    int _15174 = _11738 + 1048;
+    uint _15183 = bitfieldExtract(_55[uint(_15174) >> 2u], int(uint((_15174 & 3) << 3)), int(16u));
+    bool _15187 = (uint(_7679) < _14190) && (!_14658);
+    int _15192 = _11738 + 1016;
+    uint _15201 = bitfieldExtract(_55[uint(_15192) >> 2u], int(uint((_15192 & 3) << 3)), int(16u));
+    float _138 = uintBitsToFloat(packHalf2x16(vec2(_14895, _14899)));
+    if (_15106)
+    {
+        _31 _15206 = _34(_44._m6[0u])._m0[0u];
+        _138 = intBitsToFloat(_8786 + int(_15206._m0[2].y));
+    }
+    float _139 = uintBitsToFloat(packHalf2x16(vec2(_15041, _15045)));
+    if (_15106)
+    {
+        _31 _15217 = _34(_44._m6[0u])._m0[0u];
+        _139 = intBitsToFloat(_8049 + int(_15217._m0[2].x));
+    }
+    float _140 = _129;
+    if (_15106)
+    {
+        _140 = 1.0;
+    }
+    vec2 _15228 = unpackHalf2x16(uint(_12363));
+    float _15229 = _15228.x;
+    vec2 _15231 = unpackHalf2x16(_14879);
+    float _15232 = _15231.x;
+    precise float _15236 = _15229 + _15232;
+    precise float _15240 = _15229 + _15232;
+    float _141 = _130;
+    if (_14979)
+    {
+        _31 _15249 = _34(_44._m6[0u])._m0[0u];
+        _141 = intBitsToFloat(_8786 + int(_15249._m0[2].y));
+    }
+    int _15256 = _11738 + 1080;
+    uint _15265 = bitfieldExtract(_55[uint(_15256) >> 2u], int(uint((_15256 & 3) << 3)), int(16u));
+    float _142 = _134;
+    if (_14979)
+    {
+        _31 _15269 = _34(_44._m6[0u])._m0[0u];
+        _142 = intBitsToFloat(_8031 + int(_15269._m0[2].x));
+    }
+    float _143 = _128;
+    if (_15187)
+    {
+        _143 = 1.0;
+    }
+    float _144 = uintBitsToFloat(_14879);
+    if (_15187)
+    {
+        _31 _15283 = _34(_44._m6[0u])._m0[0u];
+        _144 = intBitsToFloat(_8786 + int(_15283._m0[2].y));
+    }
+    float _145 = _136;
+    if (_15187)
+    {
+        precise float _15293 = (-0.0) + _15155;
+        _145 = _15293;
+    }
+    float _146 = _137;
+    if (_15187)
+    {
+        precise float _15299 = (-0.0) + _15159;
+        _146 = _15299;
+    }
+    vec2 _15302 = unpackHalf2x16(_15090);
+    float _15303 = _15302.x;
+    precise float _15307 = _12254 + _15303;
+    precise float _15311 = _12258 + _15303;
+    float _147 = uintBitsToFloat(packHalf2x16(vec2(_15236, _15240)));
+    if (_15187)
+    {
+        precise float _15317 = (-0.0) + _15236;
+        _147 = _15317;
+    }
+    precise float _15329 = unpackHalf2x16(uint(_12526)).x + unpackHalf2x16(_15090).x;
+    float _148 = intBitsToFloat(_11738);
+    if (_14983)
+    {
+        _148 = 1.0;
+    }
+    vec2 _15335 = unpackHalf2x16(_15123);
+    float _15336 = _15335.x;
+    precise float _15340 = _11775 + _15336;
+    precise float _15344 = _11779 + _15336;
+    float _149 = intBitsToFloat(_8786);
+    if (_14946)
+    {
+        precise float _15354 = (-0.0) + _15311;
+        _149 = _15354;
+    }
+    vec2 _15358 = unpackHalf2x16(uint(_12028));
+    float _15359 = _15358.x;
+    vec2 _15361 = unpackHalf2x16(_15123);
+    float _15362 = _15361.x;
+    precise float _15366 = _15359 + _15362;
+    precise float _15370 = _15359 + _15362;
+    vec2 _15376 = unpackHalf2x16(_15149);
+    float _15377 = _15376.x;
+    precise float _15381 = _11906 + _15377;
+    precise float _15385 = _11910 + _15377;
+    float _150 = uintBitsToFloat(_11784);
+    if (_14979)
+    {
+        precise float _15395 = (-0.0) + _15340;
+        _150 = _15395;
+    }
+    vec2 _15399 = unpackHalf2x16(uint(_12223));
+    float _15400 = _15399.x;
+    vec2 _15402 = unpackHalf2x16(_15149);
+    float _15403 = _15402.x;
+    precise float _15407 = _15400 + _15403;
+    precise float _15411 = _15400 + _15403;
+    float _151 = intBitsToFloat(_12223);
+    if (_14979)
+    {
+        _151 = 1.0;
+    }
+    vec2 _15421 = unpackHalf2x16(_15183);
+    float _15422 = _15421.x;
+    precise float _15426 = _12535 + _15422;
+    precise float _15430 = _12539 + _15422;
+    float _152 = intBitsToFloat(_12028);
+    if (_14979)
+    {
+        precise float _15436 = (-0.0) + _15344;
+        _152 = _15436;
+    }
+    vec2 _15440 = unpackHalf2x16(uint(_12757));
+    float _15441 = _15440.x;
+    vec2 _15443 = unpackHalf2x16(_15183);
+    float _15444 = _15443.x;
+    precise float _15448 = _15441 + _15444;
+    precise float _15452 = _15441 + _15444;
+    float _153 = uintBitsToFloat(_11915);
+    if (_14979)
+    {
+        precise float _15462 = (-0.0) + _15366;
+        _153 = _15462;
+    }
+    vec2 _15465 = unpackHalf2x16(_15201);
+    float _15466 = _15465.x;
+    precise float _15470 = _12372 + _15466;
+    precise float _15474 = _12376 + _15466;
+    _31 _15477 = _34(_44._m6[0u])._m0[0u];
+    int _15481 = _8804 + int(_15477._m0[2].y);
+    vec2 _15483 = unpackHalf2x16(uint(_12650));
+    float _15484 = _15483.x;
+    vec2 _15486 = unpackHalf2x16(_15201);
+    float _15487 = _15486.x;
+    precise float _15491 = _15484 + _15487;
+    precise float _15495 = _15484 + _15487;
+    float _154 = _131;
+    if (_15106)
+    {
+        precise float _15504 = (-0.0) + _15381;
+        _154 = _15504;
+    }
+    if (_14979)
+    {
+        imageStore(_74, ivec2(int(floatBitsToUint(_142)), int(floatBitsToUint(_141))), vec4(_150, _152, _153, _151));
+    }
+    float _155 = uintBitsToFloat(packHalf2x16(vec2(_15381, _15385)));
+    if (_15106)
+    {
+        precise float _15524 = (-0.0) + _15385;
+        _155 = _15524;
+    }
+    float _156 = intBitsToFloat(_12650);
+    if (_14946)
+    {
+        _31 _15531 = _34(_44._m6[0u])._m0[0u];
+        _156 = intBitsToFloat(_8020 + int(_15531._m0[2].x));
+    }
+    float _157 = uintBitsToFloat(packHalf2x16(vec2(_15407, _15411)));
+    if (_15106)
+    {
+        precise float _15542 = (-0.0) + _15407;
+        _157 = _15542;
+    }
+    float _158 = uintBitsToFloat(packHalf2x16(vec2(_15340, _15344)));
+    if (_14946)
+    {
+        _158 = 1.0;
+    }
+    float _159 = intBitsToFloat(_8804);
+    if (_14946)
+    {
+        precise float _15553 = (-0.0) + _15307;
+        _159 = _15553;
+    }
+    if (_15106)
+    {
+        imageStore(_74, ivec2(int(floatBitsToUint(_139)), int(floatBitsToUint(_138))), vec4(_154, _155, _157, _140));
+    }
+    float _160 = intBitsToFloat(_7681);
+    if (_14983)
+    {
+        precise float _15573 = (-0.0) + _15474;
+        _160 = _15573;
+    }
+    if (_15187)
+    {
+        imageStore(_74, ivec2(_14269, int(floatBitsToUint(_144))), vec4(_145, _146, _147, _143));
+    }
+    float _161 = intBitsToFloat(_8020);
+    if (_14983)
+    {
+        precise float _15592 = (-0.0) + _15491;
+        _161 = _15592;
+    }
+    float _162 = uintBitsToFloat(_15149);
+    if (_15133)
+    {
+        _162 = 1.0;
+    }
+    vec2 _15599 = unpackHalf2x16(_15265);
+    float _15600 = _15599.x;
+    precise float _15604 = _12699 + _15600;
+    precise float _15608 = _12703 + _15600;
+    float _163 = uintBitsToFloat(packHalf2x16(vec2(_15491, _15495)));
+    if (_15133)
+    {
+        precise float _15614 = (-0.0) + _15426;
+        _163 = _15614;
+    }
+    precise float _15622 = _12775 + unpackHalf2x16(_15265).x;
+    float _164 = uintBitsToFloat(packHalf2x16(vec2(_15366, _15370)));
+    if (_15133)
+    {
+        precise float _15628 = (-0.0) + _15430;
+        _164 = _15628;
+    }
+    float _165 = uintBitsToFloat(packHalf2x16(vec2(_15448, _15452)));
+    if (_15133)
+    {
+        precise float _15635 = (-0.0) + _15448;
+        _165 = _15635;
+    }
+    float _166 = _153;
+    if (_15133)
+    {
+        _31 _15641 = _34(_44._m6[0u])._m0[0u];
+        _166 = intBitsToFloat(_8049 + int(_15641._m0[2].x));
+    }
+    float _167 = intBitsToFloat(_8049);
+    if (_14946)
+    {
+        precise float _15652 = (-0.0) + _15329;
+        _167 = _15652;
+    }
+    float _168 = _150;
+    if (_14983)
+    {
+        _31 _15658 = _34(_44._m6[0u])._m0[0u];
+        _168 = intBitsToFloat(_8031 + int(_15658._m0[2].x));
+    }
+    float _169 = intBitsToFloat(_8031);
+    if (_14983)
+    {
+        precise float _15669 = (-0.0) + _15470;
+        _169 = _15669;
+    }
+    if (_14946)
+    {
+        imageStore(_74, ivec2(int(floatBitsToUint(_156)), _15481), vec4(_159, _149, _167, _158));
+    }
+    if (_14983)
+    {
+        imageStore(_74, ivec2(int(floatBitsToUint(_168)), _15481), vec4(_169, _160, _161, _148));
+    }
+    if (_15133)
+    {
+        imageStore(_74, ivec2(int(floatBitsToUint(_166)), _15481), vec4(_163, _164, _165, _162));
+    }
+    if (!((uint(_7681) < _14190) && (!_14658)))
+    {
+        return;
+    }
+    precise float _15712 = (-0.0) + _15604;
+    precise float _15715 = (-0.0) + _15608;
+    precise float _15718 = (-0.0) + _15622;
+    imageStore(_74, ivec2(_14269, _15481), vec4(_15712, _15715, _15718, 1.0));
+}
+

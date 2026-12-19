@@ -391,6 +391,194 @@
     },
     {
       "application_id": "0400486024dec000",
+      "id": "faster-shaders",
+      "name": "Faster shaders",
+      "version": "0.1.0",
+      "platform": "nx2",
+      "category": "graphics",
+      "summary": "Runs the game's costliest lighting, terrain, grass, shadow and fog shaders as rewritten programs that draw the same picture with less GPU work.",
+      "authors": [
+        "kuxuflito"
+      ],
+      "licence": "MIT",
+      "url": null,
+      "conflicts": [],
+      "games": [
+        {
+          "version": "1.1.1",
+          "build_id": "E0F3CCFAF50065AE4EA01EB5AEB13B1A45DA3348"
+        }
+      ],
+      "settings": {},
+      "variants": [],
+      "files": [
+        {
+          "source": "mods/0400486024dec000/faster-shaders/files/shaders/fog-2ffe4354.spv",
+          "destination": "mod",
+          "variant": null,
+          "path": "shaders/fog-2ffe4354.spv",
+          "size": 89376,
+          "sha256": "aee649f55e429bd69da9b88c8ab8b49a5ef7827206540f000cbf07999aad8ad3"
+        },
+        {
+          "source": "mods/0400486024dec000/faster-shaders/files/shaders/grass-567b3e7c.spv",
+          "destination": "mod",
+          "variant": null,
+          "path": "shaders/grass-567b3e7c.spv",
+          "size": 307988,
+          "sha256": "7563c2abdf2f1a560b15bdd7bea8fe31f0437804fa78b1b2818172fdc5b1fe95"
+        },
+        {
+          "source": "mods/0400486024dec000/faster-shaders/files/shaders/grass-62dbb07b.spv",
+          "destination": "mod",
+          "variant": null,
+          "path": "shaders/grass-62dbb07b.spv",
+          "size": 291768,
+          "sha256": "b95833ffb5cb7f7e7e8cc8262e25b09c789b24c9d03c49a96453e6395b36db93"
+        },
+        {
+          "source": "mods/0400486024dec000/faster-shaders/files/shaders/grass-tasked-7aaf9611.spv",
+          "destination": "mod",
+          "variant": null,
+          "path": "shaders/grass-tasked-7aaf9611.spv",
+          "size": 318592,
+          "sha256": "775f148d4700fac8b5ceb6dc97869a54a994a0e1fcc1498813ae770a97229810"
+        },
+        {
+          "source": "mods/0400486024dec000/faster-shaders/files/shaders/lit-1e825988.spv",
+          "destination": "mod",
+          "variant": null,
+          "path": "shaders/lit-1e825988.spv",
+          "size": 155956,
+          "sha256": "3bf26aae493e46b66909711179922076c28b9dac7f772a80272866e53821afcd"
+        },
+        {
+          "source": "mods/0400486024dec000/faster-shaders/files/shaders/lit-clustered-98403c48.spv",
+          "destination": "mod",
+          "variant": null,
+          "path": "shaders/lit-clustered-98403c48.spv",
+          "size": 301856,
+          "sha256": "4b551b7b09ecb7ab1e3481d5266619e01c69f83ef1a6cec32ad805c1e58863f4"
+        },
+        {
+          "source": "mods/0400486024dec000/faster-shaders/files/shaders/lit-clustered-a7ebf3e6.spv",
+          "destination": "mod",
+          "variant": null,
+          "path": "shaders/lit-clustered-a7ebf3e6.spv",
+          "size": 349552,
+          "sha256": "b5d2b42200a56f97e0f96f58e78972c4b429d2448bb5007c216e1c2032771e51"
+        },
+        {
+          "source": "mods/0400486024dec000/faster-shaders/files/shaders/lit-clustered-e4eb3229.spv",
+          "destination": "mod",
+          "variant": null,
+          "path": "shaders/lit-clustered-e4eb3229.spv",
+          "size": 298792,
+          "sha256": "21209d8bc23ee4a27676c11010b1de0909b154d1432bdc5c8acf835ff7e41566"
+        },
+        {
+          "source": "mods/0400486024dec000/faster-shaders/files/shaders/lit-clustered-e52019fe.spv",
+          "destination": "mod",
+          "variant": null,
+          "path": "shaders/lit-clustered-e52019fe.spv",
+          "size": 344944,
+          "sha256": "44cfa1d7f0f3dbd80ff72a8aa6f8e15c264db07a04c54bd6f72f01b7e3669595"
+        },
+        {
+          "source": "mods/0400486024dec000/faster-shaders/files/shaders/lit-clustered-fd999698.spv",
+          "destination": "mod",
+          "variant": null,
+          "path": "shaders/lit-clustered-fd999698.spv",
+          "size": 319712,
+          "sha256": "a5939714cb37a7d2b5488c383981fad9cb2fed3ae3c01aebd9a0bb1e1e003da1"
+        },
+        {
+          "source": "mods/0400486024dec000/faster-shaders/files/shaders/replacements.toml",
+          "destination": "mod",
+          "variant": null,
+          "path": "shaders/replacements.toml",
+          "size": 2432,
+          "sha256": "6ca99b2a83bb43d0c4f626fe6bba94c1f92664d503f5e89084c5f042f693f769"
+        },
+        {
+          "source": "mods/0400486024dec000/faster-shaders/files/shaders/shadow-mask-064e8d15.spv",
+          "destination": "mod",
+          "variant": null,
+          "path": "shaders/shadow-mask-064e8d15.spv",
+          "size": 133508,
+          "sha256": "d46db87ae648e70c56ac835143aeb32f07bc58b1a55cd848f2dd8ecaca2ffa0a"
+        },
+        {
+          "source": "mods/0400486024dec000/faster-shaders/files/shaders/shadow-mask-d321936a.spv",
+          "destination": "mod",
+          "variant": null,
+          "path": "shaders/shadow-mask-d321936a.spv",
+          "size": 94740,
+          "sha256": "71f64cb6c0c5119d739659d369a2f83d0961e12a443f13b16d0b9f801d849e50"
+        },
+        {
+          "source": "mods/0400486024dec000/faster-shaders/files/shaders/terrain-clustered-0f2745f6.spv",
+          "destination": "mod",
+          "variant": null,
+          "path": "shaders/terrain-clustered-0f2745f6.spv",
+          "size": 400588,
+          "sha256": "2896d634a6adbb8728f78ffbb83b4ceaa9d41153f22088fb762d3637a455fe33"
+        },
+        {
+          "source": "mods/0400486024dec000/faster-shaders/files/shaders/terrain-clustered-f28a7f93.spv",
+          "destination": "mod",
+          "variant": null,
+          "path": "shaders/terrain-clustered-f28a7f93.spv",
+          "size": 471792,
+          "sha256": "33e9cfedc218e8c8f94c58664c8edebfd70ec508d936649e1fd6452580b00704"
+        }
+      ]
+    },
+    {
+      "application_id": "0400486024dec000",
+      "id": "network-xmx",
+      "name": "Network on matrix units",
+      "version": "0.1.0",
+      "platform": "nx2",
+      "category": "graphics",
+      "summary": "Runs the game's in-play 4/3 upscale network with cooperative matrix multiply-adds (Intel XMX) instead of the translated lane arithmetic, for the same picture with less GPU work. Needs a GPU with 8x16x16 half-precision cooperative matrices.",
+      "authors": [
+        "kuxuflito"
+      ],
+      "licence": "MIT",
+      "url": null,
+      "conflicts": [
+        "networks"
+      ],
+      "games": [
+        {
+          "version": "1.1.1",
+          "build_id": "E0F3CCFAF50065AE4EA01EB5AEB13B1A45DA3348"
+        }
+      ],
+      "settings": {},
+      "variants": [],
+      "files": [
+        {
+          "source": "mods/0400486024dec000/network-xmx/files/shaders/network.spv",
+          "destination": "mod",
+          "variant": null,
+          "path": "shaders/network.spv",
+          "size": 348444,
+          "sha256": "70bf2bb054f4a2b728c6459e2e088ea8186bb63b14737aa9a91fcb07b47e721f"
+        },
+        {
+          "source": "mods/0400486024dec000/network-xmx/files/shaders/replacements.toml",
+          "destination": "mod",
+          "variant": null,
+          "path": "shaders/replacements.toml",
+          "size": 160,
+          "sha256": "60a8943818ba261df4ccd453fc667e867aa0213bea32671cb0429ee26116809e"
+        }
+      ]
+    },
+    {
+      "application_id": "0400486024dec000",
       "id": "networks",
       "name": "Network replacement",
       "version": "1.0.0",

@@ -1,0 +1,73 @@
+# The game stages this mod rewrites, by expected saving on Intel Arc B390.
+# `name` names glsl/NAME.frag or glsl/NAME.mesh and the module; its hex part names the stage in
+# the GPU captures it was chosen from. `hash` is the stage hash jinnxd logs at debug level.
+
+[[stages]]
+name = "lit-clustered-fd999698"
+stage = "fragment"
+hash = "2c77877823035e1189ba07aecf46431694b94fbbce10a61af9cd829a6d804bfe"
+
+[[stages]]
+name = "lit-clustered-98403c48"
+stage = "fragment"
+hash = "fc35446ff6d5f14b5fb1ee8dcbfad278a8ddde74c689f335ce9b6c960fd542e4"
+
+[[stages]]
+name = "lit-clustered-e4eb3229"
+stage = "fragment"
+hash = "cde6a0e1da4cc45b7edc0f6397ff78e90f6a0c33f0203a2eb1c8d1d14e079b60"
+
+[[stages]]
+name = "lit-clustered-a7ebf3e6"
+stage = "fragment"
+hash = "6c251d8ff4bca2dd28d075a623e0430b8e3af92bac86cdbf7046ff743ca643d4"
+
+[[stages]]
+name = "grass-62dbb07b"
+stage = "mesh"
+hash = "6c8f4521efa73a8c1f09035cb0e5873c7692581f972870a57209a79a84561c0f"
+
+[[stages]]
+name = "grass-tasked-7aaf9611"
+stage = "mesh"
+hash = "b15a52eb0c90a87cad51e88f3ef2598a3d015538486f71b2de007b102cc63995"
+
+[[stages]]
+name = "grass-567b3e7c"
+stage = "mesh"
+hash = "9fb5c569470f6227e4b6d20e3f1aba00bb018619137255de3f68df058b387680"
+
+[[stages]]
+name = "fog-2ffe4354"
+stage = "fragment"
+hash = "2c83820337246d05e30af597a14023d1a67798b1687b87ead0ddef7df5ccdbc5"
+
+[[stages]]
+name = "terrain-clustered-f28a7f93"
+stage = "fragment"
+hash = "7d2d54e5be1b0bb3d7f6c794c82c3c96a8e27630d1e1dcd097edd5edd7a5a81b"
+
+[[stages]]
+name = "lit-1e825988"
+stage = "fragment"
+hash = "19c34ab0e06705c25018d2ea44796849fd3b427ec048bc845d981bc047e019b0"
+
+[[stages]]
+name = "lit-clustered-e52019fe"
+stage = "fragment"
+hash = "a4758af7e6fc74d36e40204c941443e84a74c16e899dcbd943143270f45674ef"
+
+[[stages]]
+name = "shadow-mask-064e8d15"
+stage = "fragment"
+hash = "2a31e8fd6515e70c9d89992a806a1b883b46a85f4ddce02816f74d0b5f2a9595"
+
+[[stages]]
+name = "shadow-mask-d321936a"
+stage = "fragment"
+hash = "5460fc627052669222cc638ecd8d405137c5f28837d3f0be6a4ba2368ea3617c"
+
+[[stages]]
+name = "terrain-clustered-0f2745f6"
+stage = "fragment"
+hash = "7f2e0923ae0641b86d677f2dec442b1317b3a59c85957254e411975a1a1b7d08"
