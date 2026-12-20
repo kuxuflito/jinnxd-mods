@@ -538,10 +538,10 @@
       "application_id": "0400486024dec000",
       "id": "network-xmx",
       "name": "Network on matrix units",
-      "version": "0.1.0",
+      "version": "0.2.0",
       "platform": "nx2",
       "category": "graphics",
-      "summary": "Runs the game's in-play 4/3 upscale network with cooperative matrix multiply-adds (Intel XMX) instead of the translated lane arithmetic, for the same picture with less GPU work. Needs a GPU with 8x16x16 half-precision cooperative matrices.",
+      "summary": "Runs the game's in-play 4/3 upscale network and the ten network stages of the title screen with cooperative matrix multiply-adds (Intel XMX) instead of the translated lane arithmetic, for the same picture with less GPU work. Needs a GPU with 8x16x16 half-precision cooperative matrices.",
       "authors": [
         "kuxuflito"
       ],
@@ -565,15 +565,95 @@
           "variant": null,
           "path": "shaders/network.spv",
           "size": 348444,
-          "sha256": "70bf2bb054f4a2b728c6459e2e088ea8186bb63b14737aa9a91fcb07b47e721f"
+          "sha256": "de0ac5e9f49a9fe405f0012ef1586bf33d73c30732caf8c41b98d1201fb3706a"
         },
         {
           "source": "mods/0400486024dec000/network-xmx/files/shaders/replacements.toml",
           "destination": "mod",
           "variant": null,
           "path": "shaders/replacements.toml",
-          "size": 160,
-          "sha256": "60a8943818ba261df4ccd453fc667e867aa0213bea32671cb0429ee26116809e"
+          "size": 1774,
+          "sha256": "27cc61de350d69a22f7af17845f0b4cc7a6fce71a9434462b82eeb8804a6a9b7"
+        },
+        {
+          "source": "mods/0400486024dec000/network-xmx/files/shaders/title-1.spv",
+          "destination": "mod",
+          "variant": null,
+          "path": "shaders/title-1.spv",
+          "size": 433676,
+          "sha256": "c5c29ec35bd19950e9da6e4a469dcf4911ffb1c8d9dd175e3f4b4c3bd4f74841"
+        },
+        {
+          "source": "mods/0400486024dec000/network-xmx/files/shaders/title-2.spv",
+          "destination": "mod",
+          "variant": null,
+          "path": "shaders/title-2.spv",
+          "size": 282240,
+          "sha256": "f31e0ed8acc5868ba724d35963b5923e64f020624b9c0845805356ba8cc9eaeb"
+        },
+        {
+          "source": "mods/0400486024dec000/network-xmx/files/shaders/title-3.spv",
+          "destination": "mod",
+          "variant": null,
+          "path": "shaders/title-3.spv",
+          "size": 189208,
+          "sha256": "5f043a9146faf47c7bc9ee4923ff5868c24466943ff62a1a0b1ad69a1b29ebfe"
+        },
+        {
+          "source": "mods/0400486024dec000/network-xmx/files/shaders/title-4.spv",
+          "destination": "mod",
+          "variant": null,
+          "path": "shaders/title-4.spv",
+          "size": 1243376,
+          "sha256": "0b7ea65c6da09d0db358a91c231ecfd686a7e98e627d7f46ab675971a917141f"
+        },
+        {
+          "source": "mods/0400486024dec000/network-xmx/files/shaders/title-5.spv",
+          "destination": "mod",
+          "variant": null,
+          "path": "shaders/title-5.spv",
+          "size": 1336320,
+          "sha256": "e0979f74abe99f1a863fe3b6a69245cad976843844aefa483b6d37e8fcdb75dc"
+        },
+        {
+          "source": "mods/0400486024dec000/network-xmx/files/shaders/title-6.spv",
+          "destination": "mod",
+          "variant": null,
+          "path": "shaders/title-6.spv",
+          "size": 641424,
+          "sha256": "0f9b245cddc302e24527b356dd88c34f0f7752c8456f34066f259e42b719c5f8"
+        },
+        {
+          "source": "mods/0400486024dec000/network-xmx/files/shaders/title-7.spv",
+          "destination": "mod",
+          "variant": null,
+          "path": "shaders/title-7.spv",
+          "size": 2421740,
+          "sha256": "aa2c2629142838babbd80df688c643375cf5b4be4fa3ef6a7d5cade0eb5df7c4"
+        },
+        {
+          "source": "mods/0400486024dec000/network-xmx/files/shaders/title-8.spv",
+          "destination": "mod",
+          "variant": null,
+          "path": "shaders/title-8.spv",
+          "size": 159828,
+          "sha256": "4f3df4b961d732394956d77af81f34f27e43d233fd12d6a5db7ac0eca691b2c8"
+        },
+        {
+          "source": "mods/0400486024dec000/network-xmx/files/shaders/title-9.spv",
+          "destination": "mod",
+          "variant": null,
+          "path": "shaders/title-9.spv",
+          "size": 430612,
+          "sha256": "3f84abfbc67722e707769ec42b7eb2afacfeabbb1e3c04d8381f6b605d2ff2bd"
+        },
+        {
+          "source": "mods/0400486024dec000/network-xmx/files/shaders/title-scale.spv",
+          "destination": "mod",
+          "variant": null,
+          "path": "shaders/title-scale.spv",
+          "size": 252800,
+          "sha256": "9e2f63d5cdac9d6e69e1ac721bc98172067f7448ffbf88ecee1af496efb14b21"
         }
       ]
     },

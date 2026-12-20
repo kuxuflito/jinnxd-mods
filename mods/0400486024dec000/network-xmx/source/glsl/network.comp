@@ -1,3 +1,4 @@
+// float controls: RoundingModeRTE 16, RoundingModeRTE 32, RoundingModeRTE 64, DenormPreserve 16, DenormPreserve 64, SignedZeroInfNanPreserve 32
 #version 450
 #if defined(GL_ARB_gpu_shader_int64)
 #extension GL_ARB_gpu_shader_int64 : require

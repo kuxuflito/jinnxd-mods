@@ -21,6 +21,8 @@ FLOAT_CONTROLS = ''.join(
     f'spirv_execution_mode(extensions = ["SPV_KHR_float_controls"], capabilities = [{capability}], {mode}, {width});\n'
     for capability, mode, width in [(4467, 4462, 16), (4467, 4462, 32), (4467, 4462, 64),
                                     (4464, 4459, 16), (4464, 4459, 64), (4466, 4461, 32)])
+CONTROLS = ('// float controls: RoundingModeRTE 16, RoundingModeRTE 32, RoundingModeRTE 64, '
+            'DenormPreserve 16, DenormPreserve 64, SignedZeroInfNanPreserve 32\n')
 EXTENSIONS = ('#extension GL_KHR_cooperative_matrix : require\n#extension GL_KHR_memory_scope_semantics : require\n'
               '#extension GL_EXT_control_flow_attributes : require\n')
 DEFINITION = re.compile(r'\s*(?:precise\s+)?\w+\s+(_\d+)\s*=')
@@ -60,7 +62,8 @@ def main():
     text = text.replace('layout(local_size_x', FLOAT_CONTROLS + 'layout(local_size_x', 1)
     network = (SOURCE / 'network.glsl').read_text()
     text = text.replace('void main()\n{\n', network + '\nvoid main()\n{\n    net_stage_weights();\n', 1)
-    pathlib.Path(sys.argv[2]).write_text(text)
+    # build.py puts these back into the compiled module, since glslang keeps one of each kind.
+    pathlib.Path(sys.argv[2]).write_text(CONTROLS + text)
 
 
 main()
