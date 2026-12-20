@@ -1,0 +1,918 @@
+// float controls: RoundingModeRTE 16, DenormPreserve 16, RoundingModeRTE 64, DenormPreserve 64, RoundingModeRTE 32, DenormFlushToZero 32, SignedZeroInfNanPreserve 32
+#version 450
+#if defined(GL_ARB_gpu_shader_int64)
+#extension GL_ARB_gpu_shader_int64 : require
+#else
+#error No extension available for 64-bit integers.
+#endif
+#if defined(GL_AMD_gpu_shader_half_float)
+#extension GL_AMD_gpu_shader_half_float : require
+#elif defined(GL_EXT_shader_explicit_arithmetic_types_float16)
+#extension GL_EXT_shader_explicit_arithmetic_types_float16 : require
+#else
+#error No extension available for FP16.
+#endif
+#extension GL_EXT_shader_16bit_storage : require
+#extension GL_EXT_buffer_reference2 : require
+#extension GL_KHR_shader_subgroup_basic : require
+#extension GL_KHR_shader_subgroup_ballot : require
+#extension GL_KHR_shader_subgroup_shuffle : require
+#extension GL_KHR_cooperative_matrix : require
+#extension GL_KHR_memory_scope_semantics : require
+#extension GL_KHR_shader_subgroup_ballot : require
+layout(local_size_x = 32, local_size_y = 1, local_size_z = 1) in;
+
+layout(buffer_reference) buffer uintPointer;
+layout(buffer_reference) buffer uvec4Pointer;
+layout(buffer_reference) buffer _9;
+layout(buffer_reference) buffer _10;
+layout(buffer_reference) buffer _11;
+layout(buffer_reference) buffer _25;
+layout(buffer_reference) buffer _28;
+layout(buffer_reference) buffer _34;
+layout(buffer_reference) buffer _37;
+
+struct _23
+{
+    int _m0;
+    int _m1;
+};
+
+struct _31
+{
+    uvec4 _m0[4];
+};
+
+struct _759
+{
+    uint _m0;
+    uint _m1;
+};
+
+layout(buffer_reference, buffer_reference_align = 4) buffer uintPointer
+{
+    uint value;
+};
+
+layout(buffer_reference, buffer_reference_align = 16) buffer uvec4Pointer
+{
+    uvec4 value;
+};
+
+layout(buffer_reference, std430) readonly buffer _9
+{
+    uint _m0;
+};
+
+layout(buffer_reference, buffer_reference_align = 8, std430) readonly buffer _10
+{
+    uint64_t _m0;
+};
+
+layout(buffer_reference, std430) readonly buffer _11
+{
+    uvec4 _m0;
+};
+
+layout(buffer_reference, std430) readonly buffer _25
+{
+    uint64_t _m0[];
+};
+
+layout(buffer_reference, buffer_reference_align = 4, std430) readonly buffer _28
+{
+    uvec4 _m0[4096];
+};
+
+layout(buffer_reference, buffer_reference_align = 64, std430) readonly buffer _34
+{
+    _31 _m0[1024];
+};
+
+layout(buffer_reference, buffer_reference_align = 4, std430) readonly buffer _37
+{
+    uvec4 _m0[110];
+};
+
+layout(push_constant, std430) uniform _42_44
+{
+    uint64_t _m0;
+    uint64_t _m1[5];
+    uint _m2;
+    uint _m3;
+    uint _m4;
+    uint _m5;
+    uint64_t _m6[24];
+} _44;
+
+shared uint _55[320];
+
+#define HMMA_WARPS 1u
+#define HMMA_WARP_WORDS 384u
+#define HMMA_RESULT _23
+#define HMMA_ACTIVATIONS _55
+// Workgroup memory and helpers for the title stages' matrix multiply-adds on cooperative matrices,
+// for rewrite_title.py.
+//
+// The translation runs the guest's HMMA.16816.F16, D = A B + C with A 16x16, B 16x8 and C, D 16x8
+// in half precision, through a helper that exchanges the warp's fragments through workgroup memory
+// and sums each element in lane arithmetic. A lane holds the mma.m16n8k16 fragments: with
+// g = lane / 4 and t = lane % 4, A rows g and g+8 at columns 2t, 2t+1 (a0, a1) and 2t+8, 2t+9
+// (a2, a3), B rows 2t, 2t+1 (b0) and 2t+8, 2t+9 (b1) of column g, and C and D rows g (c0) and g+8
+// (c1) at columns 2t, 2t+1.
+//
+// rewrite_title.py runs the multiply-adds of a stage in batches instead. Two chains of
+// multiply-adds that read the same A at every step (two 8-column halves of one layer's output)
+// run as one 16-column chain: their B side by side make a 16x16 B and their sums one 16x16
+// accumulator, which stays in registers for the whole chain. Each lane stores its fragments into
+// the warp's workgroup memory as 16x16 matrices of halves, 8 words a row: the weights (B) once
+// per stage, the sums and A once per batch. Where A is proven to be rows of the stage's
+// activations, the device reads it from there.
+
+#define HMMA_HALF_A coopmat<float16_t, gl_ScopeSubgroup, 8, 16, gl_MatrixUseA>
+#define HMMA_B coopmat<float16_t, gl_ScopeSubgroup, 16, 16, gl_MatrixUseB>
+#define HMMA_SUM coopmat<float16_t, gl_ScopeSubgroup, 8, 16, gl_MatrixUseAccumulator>
+
+const uint HMMA_ROW_WORDS = 8u;
+// The second 8-row tile of a matrix.
+const uint HMMA_TILE_WORDS = 64u;
+shared uint hmma_words[HMMA_WARPS * HMMA_WARP_WORDS];
+
+// The first word of the calling lane's warp. jinnxd runs translated stages in subgroups of 32
+// lanes, so a warp is a subgroup, and distinct subgroup IDs give warps distinct words.
+uint hmma_warp_base()
+{
+    return gl_SubgroupID * HMMA_WARP_WORDS;
+}
+
+void hmma_sync()
+{
+    subgroupMemoryBarrierShared();
+    subgroupBarrier();
+}
+
+// Stores four fragment words of the lane into the matrix at `matrix`: rows g and g+8 of columns
+// 2t, 2t+1 (`top`, `bottom`) and of columns 2t+8, 2t+9 (`top_right`, `bottom_right`). An A
+// fragment is a0-a3 in that order. The left and right chains' C (c0, c1 each) fill the columns
+// 0-7 and 8-15 of a sum. B goes in transposed, so its columns are rows: the left chain's b0 and
+// b1 are `top` and `top_right`, the right chain's `bottom` and `bottom_right`.
+void hmma_store(uint matrix, int top, int bottom, int top_right, int bottom_right)
+{
+    uint lane = gl_SubgroupInvocationID & 31u;
+    uint word = matrix + (lane >> 2u) * HMMA_ROW_WORDS + (lane & 3u);
+    uint below = 8u * HMMA_ROW_WORDS;
+    hmma_words[word] = uint(top);
+    hmma_words[word + below] = uint(bottom);
+    hmma_words[word + 4u] = uint(top_right);
+    hmma_words[word + below + 4u] = uint(bottom_right);
+}
+
+// The D fragment of the left (`right` false) or right chain from the sum at `matrix`. Adding +0
+// turns a -0 result into +0, as the translation does.
+HMMA_RESULT hmma_result(uint matrix, bool right)
+{
+    uint lane = gl_SubgroupInvocationID & 31u;
+    uint word = matrix + (lane >> 2u) * HMMA_ROW_WORDS + (lane & 3u) + (right ? 4u : 0u);
+    precise vec2 top = unpackHalf2x16(hmma_words[word]) + vec2(0.0);
+    precise vec2 bottom = unpackHalf2x16(hmma_words[word + 8u * HMMA_ROW_WORDS]) + vec2(0.0);
+    return HMMA_RESULT(int(packHalf2x16(top)), int(packHalf2x16(bottom)));
+}
+
+void hmma_load_sum(out HMMA_SUM top, out HMMA_SUM bottom, uint matrix)
+{
+    coopMatLoad(top, hmma_words, matrix, HMMA_ROW_WORDS, gl_CooperativeMatrixLayoutRowMajor);
+    coopMatLoad(bottom, hmma_words, matrix + HMMA_TILE_WORDS, HMMA_ROW_WORDS, gl_CooperativeMatrixLayoutRowMajor);
+}
+
+void hmma_store_sum(HMMA_SUM top, HMMA_SUM bottom, uint matrix)
+{
+    coopMatStore(top, hmma_words, matrix, HMMA_ROW_WORDS, gl_CooperativeMatrixLayoutRowMajor);
+    coopMatStore(bottom, hmma_words, matrix + HMMA_TILE_WORDS, HMMA_ROW_WORDS, gl_CooperativeMatrixLayoutRowMajor);
+}
+
+// One step of a chain: the sum's two 8-row tiles take A at `a` times B at `b`.
+void hmma_step(inout HMMA_SUM top, inout HMMA_SUM bottom, uint a, uint b)
+{
+    HMMA_HALF_A a_top;
+    HMMA_HALF_A a_bottom;
+    HMMA_B weights;
+    coopMatLoad(a_top, hmma_words, a, HMMA_ROW_WORDS, gl_CooperativeMatrixLayoutRowMajor);
+    coopMatLoad(a_bottom, hmma_words, a + HMMA_TILE_WORDS, HMMA_ROW_WORDS, gl_CooperativeMatrixLayoutRowMajor);
+    coopMatLoad(weights, hmma_words, b, HMMA_ROW_WORDS, gl_CooperativeMatrixLayoutColumnMajor);
+    top = coopMatMulAdd(a_top, weights, top);
+    bottom = coopMatMulAdd(a_bottom, weights, bottom);
+}
+
+// One step of a chain with A read from the stage's activations, rows `stride` words apart from
+// word `row`.
+void hmma_step_rows(inout HMMA_SUM top, inout HMMA_SUM bottom, uint row, uint stride, uint b)
+{
+    HMMA_HALF_A a_top;
+    HMMA_HALF_A a_bottom;
+    HMMA_B weights;
+    coopMatLoad(a_top, HMMA_ACTIVATIONS, row, stride, gl_CooperativeMatrixLayoutRowMajor);
+    coopMatLoad(a_bottom, HMMA_ACTIVATIONS, row + 8u * stride, stride, gl_CooperativeMatrixLayoutRowMajor);
+    coopMatLoad(weights, hmma_words, b, HMMA_ROW_WORDS, gl_CooperativeMatrixLayoutColumnMajor);
+    top = coopMatMulAdd(a_top, weights, top);
+    bottom = coopMatMulAdd(a_bottom, weights, bottom);
+}
+
+
+void main()
+{
+    float _84 = uintBitsToFloat(gl_LocalInvocationID.x);
+    int _87 = floatBitsToInt(_84) & 1;
+    int _91 = floatBitsToInt(_84) & 268435454;
+    int _106 = (_87 + _91) << 4;
+    _31 _109 = _34(_44._m6[0u])._m0[0u];
+    int _113 = _106 + int(_109._m0[3].x);
+    int _117 = ((_87 + 32) + _91) << 4;
+    _31 _119 = _34(_44._m6[0u])._m0[0u];
+    int _123 = _117 + int(_119._m0[3].x);
+    _31 _137 = _34(_44._m6[0u])._m0[0u];
+    int _142 = ((_87 + 64) + _91) << 4;
+    _31 _144 = _34(_44._m6[0u])._m0[0u];
+    int _148 = _142 + int(_144._m0[3].x);
+    _31 _156 = _34(_44._m6[0u])._m0[0u];
+    int _165 = ((_87 + 96) + _91) << 4;
+    _31 _167 = _34(_44._m6[0u])._m0[0u];
+    int _171 = _165 + int(_167._m0[3].x);
+    _31 _179 = _34(_44._m6[0u])._m0[0u];
+    uint _187 = uint(_113);
+    uint _202 = _37(_44._m0)._m0[108u].x;
+    uint _208 = _37(_44._m0)._m0[108u].y;
+    uint64_t _219 = _10(((uint64_t(_208) << 32u) | uint64_t(_202)) + (uint64_t(((uint(int(_137._m0[3].y) + (int((uint(_113) < uint(_106)) ? 4294967295u : 0u) & 1)) << 2u) | (_187 >> 30u)) & 1023u) * 16ul))._m0;
+    uvec4 _225 = uvec4Pointer(_219 + uint64_t(_187 & 1073741823u)).value;
+    int _234 = ((_87 + 128) + _91) << 4;
+    _31 _236 = _34(_44._m6[0u])._m0[0u];
+    int _240 = _234 + int(_236._m0[3].x);
+    _31 _248 = _34(_44._m6[0u])._m0[0u];
+    uint _257 = uint(_123);
+    uint _267 = _37(_44._m0)._m0[108u].x;
+    uint _272 = _37(_44._m0)._m0[108u].y;
+    uint64_t _282 = _10(((uint64_t(_272) << 32u) | uint64_t(_267)) + (uint64_t(((uint(int(_156._m0[3].y) + (int((uint(_123) < uint(_117)) ? 4294967295u : 0u) & 1)) << 2u) | (_257 >> 30u)) & 1023u) * 16ul))._m0;
+    uvec4 _287 = uvec4Pointer(_282 + uint64_t(_257 & 1073741823u)).value;
+    int _296 = ((_87 + 160) + _91) << 4;
+    _31 _298 = _34(_44._m6[0u])._m0[0u];
+    int _302 = _296 + int(_298._m0[3].x);
+    _31 _310 = _34(_44._m6[0u])._m0[0u];
+    int _315 = ((_87 + 192) + _91) << 4;
+    _31 _317 = _34(_44._m6[0u])._m0[0u];
+    int _321 = _315 + int(_317._m0[3].x);
+    uint _325 = uint(_148);
+    uint _335 = _37(_44._m0)._m0[108u].x;
+    uint _340 = _37(_44._m0)._m0[108u].y;
+    uint64_t _350 = _10(((uint64_t(_340) << 32u) | uint64_t(_335)) + (uint64_t(((uint(int(_179._m0[3].y) + (int((uint(_148) < uint(_142)) ? 4294967295u : 0u) & 1)) << 2u) | (_325 >> 30u)) & 1023u) * 16ul))._m0;
+    uvec4 _355 = uvec4Pointer(_350 + uint64_t(_325 & 1073741823u)).value;
+    int _364 = ((_87 + 224) + _91) << 4;
+    _31 _366 = _34(_44._m6[0u])._m0[0u];
+    int _370 = _364 + int(_366._m0[3].x);
+    _31 _378 = _34(_44._m6[0u])._m0[0u];
+    uint _383 = uint(_171);
+    uint _393 = _37(_44._m0)._m0[108u].x;
+    uint _398 = _37(_44._m0)._m0[108u].y;
+    uint64_t _408 = _10(((uint64_t(_398) << 32u) | uint64_t(_393)) + (uint64_t(((uint(int(_248._m0[3].y) + (int((uint(_171) < uint(_165)) ? 4294967295u : 0u) & 1)) << 2u) | (_383 >> 30u)) & 1023u) * 16ul))._m0;
+    uvec4 _413 = uvec4Pointer(_408 + uint64_t(_383 & 1073741823u)).value;
+    _31 _426 = _34(_44._m6[0u])._m0[0u];
+    _31 _435 = _34(_44._m6[0u])._m0[0u];
+    uint _440 = uint(_240);
+    uint _450 = _37(_44._m0)._m0[108u].x;
+    uint _455 = _37(_44._m0)._m0[108u].y;
+    uint64_t _465 = _10(((uint64_t(_455) << 32u) | uint64_t(_450)) + (uint64_t(((uint(int(_310._m0[3].y) + (int((uint(_240) < uint(_234)) ? 4294967295u : 0u) & 1)) << 2u) | (_440 >> 30u)) & 1023u) * 16ul))._m0;
+    uvec4 _470 = uvec4Pointer(_465 + uint64_t(_440 & 1073741823u)).value;
+    uint _479 = uint(_302);
+    uint _489 = _37(_44._m0)._m0[108u].x;
+    uint _494 = _37(_44._m0)._m0[108u].y;
+    uint64_t _504 = _10(((uint64_t(_494) << 32u) | uint64_t(_489)) + (uint64_t(((uint(int(_378._m0[3].y) + (int((uint(_302) < uint(_296)) ? 4294967295u : 0u) & 1)) << 2u) | (_479 >> 30u)) & 1023u) * 16ul))._m0;
+    uvec4 _509 = uvec4Pointer(_504 + uint64_t(_479 & 1073741823u)).value;
+    uint _518 = uint(_321);
+    uint _528 = _37(_44._m0)._m0[108u].x;
+    uint _533 = _37(_44._m0)._m0[108u].y;
+    uint64_t _543 = _10(((uint64_t(_533) << 32u) | uint64_t(_528)) + (uint64_t(((uint(int(_426._m0[3].y) + (int((uint(_321) < uint(_315)) ? 4294967295u : 0u) & 1)) << 2u) | (_518 >> 30u)) & 1023u) * 16ul))._m0;
+    uvec4 _548 = uvec4Pointer(_543 + uint64_t(_518 & 1073741823u)).value;
+    uint _557 = uint(_370);
+    uint _567 = _37(_44._m0)._m0[108u].x;
+    uint _572 = _37(_44._m0)._m0[108u].y;
+    uint64_t _582 = _10(((uint64_t(_572) << 32u) | uint64_t(_567)) + (uint64_t(((uint(int(_435._m0[3].y) + (int((uint(_370) < uint(_364)) ? 4294967295u : 0u) & 1)) << 2u) | (_557 >> 30u)) & 1023u) * 16ul))._m0;
+    uvec4 _587 = uvec4Pointer(_582 + uint64_t(_557 & 1073741823u)).value;
+    uint _617 = subgroupShuffle(uint(abs(int(gl_WorkGroupID.x))), uint((floatBitsToInt(uintBitsToFloat(gl_SubgroupInvocationID)) & (-32)) + findLSB(subgroupBallot(4294967295u != 0u).x)));
+    float _618 = uintBitsToFloat(_617);
+    precise float _624 = float(_617) * 0.0333333276212215423583984375;
+    float _627 = trunc(_624);
+    float _660 = uintBitsToFloat(subgroupShuffle(floatBitsToUint(isnan(_627) ? 0.0 : intBitsToFloat((_627 >= 4294967296.0) ? (-1) : ((_627 < 0.0) ? 0 : int(uint(_627))))), uint((floatBitsToInt(uintBitsToFloat(gl_SubgroupInvocationID)) & (-32)) + findLSB(subgroupBallot(4294967295u != 0u).x))));
+    float _662 = uintBitsToFloat(gl_SubgroupInvocationID);
+    precise float _673 = float(uint((floatBitsToInt(_660) * (-30)) + floatBitsToInt(_618))) * 0.0333333276212215423583984375;
+    float _677 = trunc(_673);
+    int _708 = floatBitsToInt(_662) & 16;
+    int _709 = (floatBitsToInt(_662) & 8) + (floatBitsToInt(_662) & 7);
+    int _725 = int(uint(int(gl_LocalInvocationID.x >> 1u) * 24) >> 3u) + _87;
+    int _729 = (_709 * 48) + _708;
+    float _732 = uintBitsToFloat(gl_WorkGroupID.x);
+    int _735 = floatBitsToInt(_660) + floatBitsToInt(uintBitsToFloat(subgroupShuffle(floatBitsToUint(isnan(_677) ? 0.0 : intBitsToFloat((_677 >= 4294967296.0) ? (-1) : ((_677 < 0.0) ? 0 : int(uint(_677))))), uint((floatBitsToInt(uintBitsToFloat(gl_SubgroupInvocationID)) & (-32)) + findLSB(subgroupBallot(4294967295u != 0u).x)))));
+    int _758 = floatBitsToInt(_732) * (-2004318071);
+    _759 _760;
+    umulExtended(gl_WorkGroupID.x, 2290649225u, _760._m1, _760._m0);
+    int _769 = -int(uint((floatBitsToInt(_732) & (-31)) | ((~floatBitsToInt(_732)) & 30)) >> 31u);
+    int _771 = _735 + (-((!(uint((_735 * (-30)) + floatBitsToInt(_618)) >= 30u)) ? 0 : (-1)));
+    int _782 = (int(uint(int(_760._m1) + int(uint(_758) < uint(_758))) >> 4u) * (-30)) + floatBitsToInt(_732);
+    int _784 = (-_769) + ((_771 & (~_769)) | ((~_771) & _769));
+    uint _787 = uint(_725 * 16) >> 2u;
+    _55[_787] = _225.x;
+    _55[uint(int(_787) + 1)] = _225.y;
+    _55[uint(int(_787) + 2)] = _225.z;
+    _55[uint(int(_787) + 3)] = _225.w;
+    int _808 = floatBitsToInt(uintBitsToFloat(gl_SubgroupInvocationID)) & (-32);
+    int _811 = floatBitsToInt(uintBitsToFloat(gl_SubgroupInvocationID)) & 31;
+    int _813 = (_811 & 3) << 1;
+    int _817 = int(uint(_811) >> 2u) << 1;
+    int _824 = floatBitsToInt(uintBitsToFloat(subgroupShuffle(uint(_729), uint(_808 + _813)))) + _817;
+    uint _828 = _55[uint(_824) >> 2u];
+    int _841 = floatBitsToInt(uintBitsToFloat(subgroupShuffle(uint(_729), uint(_808 + (_813 + 1))))) + _817;
+    uint _845 = _55[uint(_841) >> 2u];
+    int _854 = (_811 & 3) << 1;
+    int _858 = int(uint(_811) >> 2u) << 1;
+    int _866 = floatBitsToInt(uintBitsToFloat(subgroupShuffle(uint(_729), uint(_808 + (_854 + 8))))) + _858;
+    uint _870 = _55[uint(_866) >> 2u];
+    int _885 = floatBitsToInt(uintBitsToFloat(subgroupShuffle(uint(_729), uint(_808 + (_854 + 9))))) + _858;
+    uint _889 = _55[uint(_885) >> 2u];
+    int _898 = (_811 & 3) << 1;
+    int _902 = int(uint(_811) >> 2u) << 1;
+    int _910 = floatBitsToInt(uintBitsToFloat(subgroupShuffle(uint(_729), uint(_808 + (_898 + 16))))) + _902;
+    uint _914 = _55[uint(_910) >> 2u];
+    int _929 = floatBitsToInt(uintBitsToFloat(subgroupShuffle(uint(_729), uint(_808 + (_898 + 17))))) + _902;
+    uint _933 = _55[uint(_929) >> 2u];
+    int _942 = (_811 & 3) << 1;
+    int _946 = int(uint(_811) >> 2u) << 1;
+    int _954 = floatBitsToInt(uintBitsToFloat(subgroupShuffle(uint(_729), uint(_808 + (_942 + 24))))) + _946;
+    uint _958 = _55[uint(_954) >> 2u];
+    int _973 = floatBitsToInt(uintBitsToFloat(subgroupShuffle(uint(_729), uint(_808 + (_942 + 25))))) + _946;
+    uint _977 = _55[uint(_973) >> 2u];
+    uint _987 = uint(_725 * 16) >> 2u;
+    _55[_987] = _287.x;
+    _55[uint(int(_987) + 1)] = _287.y;
+    _55[uint(int(_987) + 2)] = _287.z;
+    _55[uint(int(_987) + 3)] = _287.w;
+    int _1006 = floatBitsToInt(uintBitsToFloat(gl_SubgroupInvocationID)) & (-32);
+    int _1008 = floatBitsToInt(uintBitsToFloat(gl_SubgroupInvocationID)) & 31;
+    int _1010 = (_1008 & 3) << 1;
+    int _1014 = int(uint(_1008) >> 2u) << 1;
+    int _1021 = floatBitsToInt(uintBitsToFloat(subgroupShuffle(uint(_729), uint(_1006 + _1010)))) + _1014;
+    uint _1025 = _55[uint(_1021) >> 2u];
+    int _1038 = floatBitsToInt(uintBitsToFloat(subgroupShuffle(uint(_729), uint(_1006 + (_1010 + 1))))) + _1014;
+    uint _1042 = _55[uint(_1038) >> 2u];
+    int _1051 = (_1008 & 3) << 1;
+    int _1055 = int(uint(_1008) >> 2u) << 1;
+    int _1063 = floatBitsToInt(uintBitsToFloat(subgroupShuffle(uint(_729), uint(_1006 + (_1051 + 8))))) + _1055;
+    uint _1067 = _55[uint(_1063) >> 2u];
+    int _1080 = floatBitsToInt(uintBitsToFloat(subgroupShuffle(uint(_729), uint(_1006 + (_1051 + 9))))) + _1055;
+    uint _1084 = _55[uint(_1080) >> 2u];
+    int _1093 = (_1008 & 3) << 1;
+    int _1097 = int(uint(_1008) >> 2u) << 1;
+    int _1105 = floatBitsToInt(uintBitsToFloat(subgroupShuffle(uint(_729), uint(_1006 + (_1093 + 16))))) + _1097;
+    uint _1109 = _55[uint(_1105) >> 2u];
+    int _1122 = floatBitsToInt(uintBitsToFloat(subgroupShuffle(uint(_729), uint(_1006 + (_1093 + 17))))) + _1097;
+    uint _1126 = _55[uint(_1122) >> 2u];
+    int _1135 = (_1008 & 3) << 1;
+    int _1139 = int(uint(_1008) >> 2u) << 1;
+    int _1147 = floatBitsToInt(uintBitsToFloat(subgroupShuffle(uint(_729), uint(_1006 + (_1135 + 24))))) + _1139;
+    uint _1151 = _55[uint(_1147) >> 2u];
+    int _1164 = floatBitsToInt(uintBitsToFloat(subgroupShuffle(uint(_729), uint(_1006 + (_1135 + 25))))) + _1139;
+    uint _1168 = _55[uint(_1164) >> 2u];
+    uint _1178 = uint(_725 * 16) >> 2u;
+    _55[_1178] = _355.x;
+    _55[uint(int(_1178) + 1)] = _355.y;
+    _55[uint(int(_1178) + 2)] = _355.z;
+    _55[uint(int(_1178) + 3)] = _355.w;
+    int _1197 = floatBitsToInt(uintBitsToFloat(gl_SubgroupInvocationID)) & (-32);
+    int _1199 = floatBitsToInt(uintBitsToFloat(gl_SubgroupInvocationID)) & 31;
+    int _1201 = (_1199 & 3) << 1;
+    int _1205 = int(uint(_1199) >> 2u) << 1;
+    int _1212 = floatBitsToInt(uintBitsToFloat(subgroupShuffle(uint(_729), uint(_1197 + _1201)))) + _1205;
+    uint _1216 = _55[uint(_1212) >> 2u];
+    int _1229 = floatBitsToInt(uintBitsToFloat(subgroupShuffle(uint(_729), uint(_1197 + (_1201 + 1))))) + _1205;
+    uint _1233 = _55[uint(_1229) >> 2u];
+    int _1242 = (_1199 & 3) << 1;
+    int _1246 = int(uint(_1199) >> 2u) << 1;
+    int _1254 = floatBitsToInt(uintBitsToFloat(subgroupShuffle(uint(_729), uint(_1197 + (_1242 + 8))))) + _1246;
+    uint _1258 = _55[uint(_1254) >> 2u];
+    int _1271 = floatBitsToInt(uintBitsToFloat(subgroupShuffle(uint(_729), uint(_1197 + (_1242 + 9))))) + _1246;
+    uint _1275 = _55[uint(_1271) >> 2u];
+    int _1284 = (_1199 & 3) << 1;
+    int _1288 = int(uint(_1199) >> 2u) << 1;
+    int _1296 = floatBitsToInt(uintBitsToFloat(subgroupShuffle(uint(_729), uint(_1197 + (_1284 + 16))))) + _1288;
+    uint _1300 = _55[uint(_1296) >> 2u];
+    int _1313 = floatBitsToInt(uintBitsToFloat(subgroupShuffle(uint(_729), uint(_1197 + (_1284 + 17))))) + _1288;
+    uint _1317 = _55[uint(_1313) >> 2u];
+    int _1326 = (_1199 & 3) << 1;
+    int _1330 = int(uint(_1199) >> 2u) << 1;
+    int _1338 = floatBitsToInt(uintBitsToFloat(subgroupShuffle(uint(_729), uint(_1197 + (_1326 + 24))))) + _1330;
+    uint _1342 = _55[uint(_1338) >> 2u];
+    int _1355 = floatBitsToInt(uintBitsToFloat(subgroupShuffle(uint(_729), uint(_1197 + (_1326 + 25))))) + _1330;
+    uint _1359 = _55[uint(_1355) >> 2u];
+    uint _1369 = uint(_725 * 16) >> 2u;
+    _55[_1369] = _413.x;
+    _55[uint(int(_1369) + 1)] = _413.y;
+    _55[uint(int(_1369) + 2)] = _413.z;
+    _55[uint(int(_1369) + 3)] = _413.w;
+    int _1388 = floatBitsToInt(uintBitsToFloat(gl_SubgroupInvocationID)) & (-32);
+    int _1390 = floatBitsToInt(uintBitsToFloat(gl_SubgroupInvocationID)) & 31;
+    int _1392 = (_1390 & 3) << 1;
+    int _1396 = int(uint(_1390) >> 2u) << 1;
+    int _1403 = floatBitsToInt(uintBitsToFloat(subgroupShuffle(uint(_729), uint(_1388 + _1392)))) + _1396;
+    uint _1407 = _55[uint(_1403) >> 2u];
+    int _1420 = floatBitsToInt(uintBitsToFloat(subgroupShuffle(uint(_729), uint(_1388 + (_1392 + 1))))) + _1396;
+    uint _1424 = _55[uint(_1420) >> 2u];
+    int _1433 = (_1390 & 3) << 1;
+    int _1437 = int(uint(_1390) >> 2u) << 1;
+    int _1445 = floatBitsToInt(uintBitsToFloat(subgroupShuffle(uint(_729), uint(_1388 + (_1433 + 8))))) + _1437;
+    uint _1449 = _55[uint(_1445) >> 2u];
+    int _1462 = floatBitsToInt(uintBitsToFloat(subgroupShuffle(uint(_729), uint(_1388 + (_1433 + 9))))) + _1437;
+    uint _1466 = _55[uint(_1462) >> 2u];
+    int _1475 = (_1390 & 3) << 1;
+    int _1479 = int(uint(_1390) >> 2u) << 1;
+    int _1487 = floatBitsToInt(uintBitsToFloat(subgroupShuffle(uint(_729), uint(_1388 + (_1475 + 16))))) + _1479;
+    uint _1491 = _55[uint(_1487) >> 2u];
+    int _1504 = floatBitsToInt(uintBitsToFloat(subgroupShuffle(uint(_729), uint(_1388 + (_1475 + 17))))) + _1479;
+    uint _1508 = _55[uint(_1504) >> 2u];
+    int _1517 = (_1390 & 3) << 1;
+    int _1521 = int(uint(_1390) >> 2u) << 1;
+    int _1529 = floatBitsToInt(uintBitsToFloat(subgroupShuffle(uint(_729), uint(_1388 + (_1517 + 24))))) + _1521;
+    uint _1533 = _55[uint(_1529) >> 2u];
+    int _1546 = floatBitsToInt(uintBitsToFloat(subgroupShuffle(uint(_729), uint(_1388 + (_1517 + 25))))) + _1521;
+    uint _1550 = _55[uint(_1546) >> 2u];
+    uint _1560 = uint(_725 * 16) >> 2u;
+    _55[_1560] = _470.x;
+    _55[uint(int(_1560) + 1)] = _470.y;
+    _55[uint(int(_1560) + 2)] = _470.z;
+    _55[uint(int(_1560) + 3)] = _470.w;
+    int _1579 = floatBitsToInt(uintBitsToFloat(gl_SubgroupInvocationID)) & (-32);
+    int _1581 = floatBitsToInt(uintBitsToFloat(gl_SubgroupInvocationID)) & 31;
+    int _1583 = (_1581 & 3) << 1;
+    int _1587 = int(uint(_1581) >> 2u) << 1;
+    int _1594 = floatBitsToInt(uintBitsToFloat(subgroupShuffle(uint(_729), uint(_1579 + _1583)))) + _1587;
+    uint _1598 = _55[uint(_1594) >> 2u];
+    int _1611 = floatBitsToInt(uintBitsToFloat(subgroupShuffle(uint(_729), uint(_1579 + (_1583 + 1))))) + _1587;
+    uint _1615 = _55[uint(_1611) >> 2u];
+    int _1624 = (_1581 & 3) << 1;
+    int _1628 = int(uint(_1581) >> 2u) << 1;
+    int _1636 = floatBitsToInt(uintBitsToFloat(subgroupShuffle(uint(_729), uint(_1579 + (_1624 + 8))))) + _1628;
+    uint _1640 = _55[uint(_1636) >> 2u];
+    int _1653 = floatBitsToInt(uintBitsToFloat(subgroupShuffle(uint(_729), uint(_1579 + (_1624 + 9))))) + _1628;
+    uint _1657 = _55[uint(_1653) >> 2u];
+    int _1666 = (_1581 & 3) << 1;
+    int _1670 = int(uint(_1581) >> 2u) << 1;
+    int _1678 = floatBitsToInt(uintBitsToFloat(subgroupShuffle(uint(_729), uint(_1579 + (_1666 + 16))))) + _1670;
+    uint _1682 = _55[uint(_1678) >> 2u];
+    int _1695 = floatBitsToInt(uintBitsToFloat(subgroupShuffle(uint(_729), uint(_1579 + (_1666 + 17))))) + _1670;
+    uint _1699 = _55[uint(_1695) >> 2u];
+    int _1708 = (_1581 & 3) << 1;
+    int _1712 = int(uint(_1581) >> 2u) << 1;
+    int _1720 = floatBitsToInt(uintBitsToFloat(subgroupShuffle(uint(_729), uint(_1579 + (_1708 + 24))))) + _1712;
+    uint _1724 = _55[uint(_1720) >> 2u];
+    int _1737 = floatBitsToInt(uintBitsToFloat(subgroupShuffle(uint(_729), uint(_1579 + (_1708 + 25))))) + _1712;
+    uint _1741 = _55[uint(_1737) >> 2u];
+    uint _1751 = uint(_725 * 16) >> 2u;
+    _55[_1751] = _509.x;
+    _55[uint(int(_1751) + 1)] = _509.y;
+    _55[uint(int(_1751) + 2)] = _509.z;
+    _55[uint(int(_1751) + 3)] = _509.w;
+    int _1770 = floatBitsToInt(uintBitsToFloat(gl_SubgroupInvocationID)) & (-32);
+    int _1772 = floatBitsToInt(uintBitsToFloat(gl_SubgroupInvocationID)) & 31;
+    int _1774 = (_1772 & 3) << 1;
+    int _1778 = int(uint(_1772) >> 2u) << 1;
+    int _1785 = floatBitsToInt(uintBitsToFloat(subgroupShuffle(uint(_729), uint(_1770 + _1774)))) + _1778;
+    uint _1789 = _55[uint(_1785) >> 2u];
+    int _1802 = floatBitsToInt(uintBitsToFloat(subgroupShuffle(uint(_729), uint(_1770 + (_1774 + 1))))) + _1778;
+    uint _1806 = _55[uint(_1802) >> 2u];
+    int _1815 = (_1772 & 3) << 1;
+    int _1819 = int(uint(_1772) >> 2u) << 1;
+    int _1827 = floatBitsToInt(uintBitsToFloat(subgroupShuffle(uint(_729), uint(_1770 + (_1815 + 8))))) + _1819;
+    uint _1831 = _55[uint(_1827) >> 2u];
+    int _1844 = floatBitsToInt(uintBitsToFloat(subgroupShuffle(uint(_729), uint(_1770 + (_1815 + 9))))) + _1819;
+    uint _1848 = _55[uint(_1844) >> 2u];
+    int _1857 = (_1772 & 3) << 1;
+    int _1861 = int(uint(_1772) >> 2u) << 1;
+    int _1869 = floatBitsToInt(uintBitsToFloat(subgroupShuffle(uint(_729), uint(_1770 + (_1857 + 16))))) + _1861;
+    uint _1873 = _55[uint(_1869) >> 2u];
+    int _1886 = floatBitsToInt(uintBitsToFloat(subgroupShuffle(uint(_729), uint(_1770 + (_1857 + 17))))) + _1861;
+    uint _1890 = _55[uint(_1886) >> 2u];
+    int _1899 = (_1772 & 3) << 1;
+    int _1903 = int(uint(_1772) >> 2u) << 1;
+    int _1911 = floatBitsToInt(uintBitsToFloat(subgroupShuffle(uint(_729), uint(_1770 + (_1899 + 24))))) + _1903;
+    uint _1915 = _55[uint(_1911) >> 2u];
+    int _1928 = floatBitsToInt(uintBitsToFloat(subgroupShuffle(uint(_729), uint(_1770 + (_1899 + 25))))) + _1903;
+    uint _1932 = _55[uint(_1928) >> 2u];
+    uint _1942 = uint(_725 * 16) >> 2u;
+    _55[_1942] = _548.x;
+    _55[uint(int(_1942) + 1)] = _548.y;
+    _55[uint(int(_1942) + 2)] = _548.z;
+    _55[uint(int(_1942) + 3)] = _548.w;
+    int _1961 = floatBitsToInt(uintBitsToFloat(gl_SubgroupInvocationID)) & (-32);
+    int _1963 = floatBitsToInt(uintBitsToFloat(gl_SubgroupInvocationID)) & 31;
+    int _1965 = (_1963 & 3) << 1;
+    int _1969 = int(uint(_1963) >> 2u) << 1;
+    int _1976 = floatBitsToInt(uintBitsToFloat(subgroupShuffle(uint(_729), uint(_1961 + _1965)))) + _1969;
+    uint _1980 = _55[uint(_1976) >> 2u];
+    int _1993 = floatBitsToInt(uintBitsToFloat(subgroupShuffle(uint(_729), uint(_1961 + (_1965 + 1))))) + _1969;
+    uint _1997 = _55[uint(_1993) >> 2u];
+    int _2006 = (_1963 & 3) << 1;
+    int _2010 = int(uint(_1963) >> 2u) << 1;
+    int _2018 = floatBitsToInt(uintBitsToFloat(subgroupShuffle(uint(_729), uint(_1961 + (_2006 + 8))))) + _2010;
+    uint _2022 = _55[uint(_2018) >> 2u];
+    int _2035 = floatBitsToInt(uintBitsToFloat(subgroupShuffle(uint(_729), uint(_1961 + (_2006 + 9))))) + _2010;
+    uint _2039 = _55[uint(_2035) >> 2u];
+    int _2048 = (_1963 & 3) << 1;
+    int _2052 = int(uint(_1963) >> 2u) << 1;
+    int _2060 = floatBitsToInt(uintBitsToFloat(subgroupShuffle(uint(_729), uint(_1961 + (_2048 + 16))))) + _2052;
+    uint _2064 = _55[uint(_2060) >> 2u];
+    int _2077 = floatBitsToInt(uintBitsToFloat(subgroupShuffle(uint(_729), uint(_1961 + (_2048 + 17))))) + _2052;
+    uint _2081 = _55[uint(_2077) >> 2u];
+    int _2090 = (_1963 & 3) << 1;
+    int _2094 = int(uint(_1963) >> 2u) << 1;
+    int _2102 = floatBitsToInt(uintBitsToFloat(subgroupShuffle(uint(_729), uint(_1961 + (_2090 + 24))))) + _2094;
+    uint _2106 = _55[uint(_2102) >> 2u];
+    int _2119 = floatBitsToInt(uintBitsToFloat(subgroupShuffle(uint(_729), uint(_1961 + (_2090 + 25))))) + _2094;
+    uint _2123 = _55[uint(_2119) >> 2u];
+    uint _2133 = uint(_725 * 16) >> 2u;
+    _55[_2133] = _587.x;
+    _55[uint(int(_2133) + 1)] = _587.y;
+    _55[uint(int(_2133) + 2)] = _587.z;
+    _55[uint(int(_2133) + 3)] = _587.w;
+    int _2152 = floatBitsToInt(uintBitsToFloat(gl_SubgroupInvocationID)) & (-32);
+    int _2154 = floatBitsToInt(uintBitsToFloat(gl_SubgroupInvocationID)) & 31;
+    int _2156 = (_2154 & 3) << 1;
+    int _2160 = int(uint(_2154) >> 2u) << 1;
+    int _2167 = floatBitsToInt(uintBitsToFloat(subgroupShuffle(uint(_729), uint(_2152 + _2156)))) + _2160;
+    uint _2171 = _55[uint(_2167) >> 2u];
+    int _2184 = floatBitsToInt(uintBitsToFloat(subgroupShuffle(uint(_729), uint(_2152 + (_2156 + 1))))) + _2160;
+    uint _2188 = _55[uint(_2184) >> 2u];
+    int _2197 = (_2154 & 3) << 1;
+    int _2201 = int(uint(_2154) >> 2u) << 1;
+    int _2209 = floatBitsToInt(uintBitsToFloat(subgroupShuffle(uint(_729), uint(_2152 + (_2197 + 8))))) + _2201;
+    uint _2213 = _55[uint(_2209) >> 2u];
+    int _2226 = floatBitsToInt(uintBitsToFloat(subgroupShuffle(uint(_729), uint(_2152 + (_2197 + 9))))) + _2201;
+    uint _2230 = _55[uint(_2226) >> 2u];
+    int _2239 = (_2154 & 3) << 1;
+    int _2243 = int(uint(_2154) >> 2u) << 1;
+    int _2251 = floatBitsToInt(uintBitsToFloat(subgroupShuffle(uint(_729), uint(_2152 + (_2239 + 16))))) + _2243;
+    uint _2255 = _55[uint(_2251) >> 2u];
+    int _2268 = floatBitsToInt(uintBitsToFloat(subgroupShuffle(uint(_729), uint(_2152 + (_2239 + 17))))) + _2243;
+    uint _2272 = _55[uint(_2268) >> 2u];
+    int _2281 = (_2154 & 3) << 1;
+    int _2285 = int(uint(_2154) >> 2u) << 1;
+    int _2293 = floatBitsToInt(uintBitsToFloat(subgroupShuffle(uint(_729), uint(_2152 + (_2281 + 24))))) + _2285;
+    uint _2297 = _55[uint(_2293) >> 2u];
+    int _2310 = floatBitsToInt(uintBitsToFloat(subgroupShuffle(uint(_729), uint(_2152 + (_2281 + 25))))) + _2285;
+    uint _2314 = _55[uint(_2310) >> 2u];
+    int _2330 = ((_782 << 6) + ((_784 * 1920) + floatBitsToInt(_84))) * 16;
+    int _2333 = _2330 + 512;
+    _31 _2335 = _34(_44._m6[0u])._m0[0u];
+    int _2339 = _2330 + int(_2335._m0[2].x);
+    _31 _2347 = _34(_44._m6[0u])._m0[0u];
+    uint _2352 = uint(_2339);
+    uint _2362 = _37(_44._m0)._m0[108u].x;
+    uint _2367 = _37(_44._m0)._m0[108u].y;
+    uint64_t _2377 = _10(((uint64_t(_2367) << 32u) | uint64_t(_2362)) + (uint64_t(((uint(int(_2347._m0[2].y) + (int((uint(_2339) < uint(_2330)) ? 4294967295u : 0u) & 1)) << 2u) | (_2352 >> 30u)) & 1023u) * 16ul))._m0;
+    uvec4 _2382 = uvec4Pointer(_2377 + uint64_t(_2352 & 1073741823u)).value;
+    _31 _2392 = _34(_44._m6[0u])._m0[0u];
+    int _2396 = _2333 + int(_2392._m0[2].x);
+    _31 _2404 = _34(_44._m6[0u])._m0[0u];
+    uint _2409 = uint(_2396);
+    uint _2419 = _37(_44._m0)._m0[108u].x;
+    uint _2424 = _37(_44._m0)._m0[108u].y;
+    uint64_t _2434 = _10(((uint64_t(_2424) << 32u) | uint64_t(_2419)) + (uint64_t(((uint(int(_2404._m0[2].y) + (int((uint(_2396) < uint(_2333)) ? 4294967295u : 0u) & 1)) << 2u) | (_2409 >> 30u)) & 1023u) * 16ul))._m0;
+    uvec4 _2439 = uvec4Pointer(_2434 + uint64_t(_2409 & 1073741823u)).value;
+    int _2449 = floatBitsToInt(_84) + 32;
+    int _2458 = floatBitsToInt(_84) & 3;
+    uint _2477 = uint((int(uint(((floatBitsToInt(_84) + ((floatBitsToInt(_84) >> 31) & 3)) >> 2) * 40) >> 3u) + _2458) * 16) >> 2u;
+    _55[_2477] = _2382.x;
+    _55[uint(int(_2477) + 1)] = _2382.y;
+    _55[uint(int(_2477) + 2)] = _2382.z;
+    _55[uint(int(_2477) + 3)] = _2382.w;
+    uint _2493 = uint((int(uint(((_2449 + ((_2449 >> 31) & 3)) >> 2) * 40) >> 3u) + (_2449 & 3)) * 16) >> 2u;
+    _55[_2493] = _2439.x;
+    _55[uint(int(_2493) + 1)] = _2439.y;
+    _55[uint(int(_2493) + 2)] = _2439.z;
+    _55[uint(int(_2493) + 3)] = _2439.w;
+    int _2513 = floatBitsToInt(_662) & 3;
+    int _2516 = int(gl_SubgroupInvocationID >> 2u) * 32;
+    int _2518 = (_2513 << 1) + 8;
+    int _2519 = (((_784 * 60) + _782) << 9) << 1;
+    _31 _2528 = _34(_44._m6[0u])._m0[1u];
+    int _2532 = _2519 + int(_2528._m0[1].x);
+    int _2549 = _2458 << 2;
+    _31 _2551 = _34(_44._m6[0u])._m0[1u];
+    int _2555 = _2549 + int(_2551._m0[0].x);
+    int _2559 = ((_2513 * 2) + _2516) * 2;
+    _31 _2565 = _34(_44._m6[0u])._m0[1u];
+    int _2569 = int(_2565._m0[1].y) + (int((uint((int((uint(_2532) < uint(_2519)) ? 4294967295u : 0u) & 1) + (int((uint(_2532) < uint(_2532)) ? 4294967295u : 0u) & 1)) != 0u) ? 4294967295u : 0u) & 1);
+    int _2570 = (_2516 + _2518) * 2;
+    int _2571 = ((_2518 + 256) + _2516) * 2;
+    int _2572 = _2559 + 512;
+    int _2573 = _2559 + _2532;
+    uint _2581 = uint(_2573);
+    uint _2591 = _37(_44._m0)._m0[108u].x;
+    uint _2596 = _37(_44._m0)._m0[108u].y;
+    uint64_t _2606 = _10(((uint64_t(_2596) << 32u) | uint64_t(_2591)) + (uint64_t(((uint(_2569 + (int((uint(_2573) < uint(_2559)) ? 4294967295u : 0u) & 1)) << 2u) | (_2581 >> 30u)) & 1023u) * 16ul))._m0;
+    uint _2611 = uintPointer(_2606 + uint64_t(_2581 & 1073741823u)).value;
+    int _2613 = _2572 + _2532;
+    uint _2621 = uint(_2613);
+    uint _2631 = _37(_44._m0)._m0[108u].x;
+    uint _2636 = _37(_44._m0)._m0[108u].y;
+    uint64_t _2646 = _10(((uint64_t(_2636) << 32u) | uint64_t(_2631)) + (uint64_t(((uint(_2569 + (int((uint(_2613) < uint(_2572)) ? 4294967295u : 0u) & 1)) << 2u) | (_2621 >> 30u)) & 1023u) * 16ul))._m0;
+    uint _2651 = uintPointer(_2646 + uint64_t(_2621 & 1073741823u)).value;
+    int _2653 = _2570 + _2532;
+    uint _2661 = uint(_2653);
+    uint _2671 = _37(_44._m0)._m0[108u].x;
+    uint _2676 = _37(_44._m0)._m0[108u].y;
+    uint64_t _2686 = _10(((uint64_t(_2676) << 32u) | uint64_t(_2671)) + (uint64_t(((uint(_2569 + (int((uint(_2653) < uint(_2570)) ? 4294967295u : 0u) & 1)) << 2u) | (_2661 >> 30u)) & 1023u) * 16ul))._m0;
+    uint _2691 = uintPointer(_2686 + uint64_t(_2661 & 1073741823u)).value;
+    int _2693 = _2571 + _2532;
+    uint _2701 = uint(_2693);
+    uint _2711 = _37(_44._m0)._m0[108u].x;
+    uint _2716 = _37(_44._m0)._m0[108u].y;
+    uint64_t _2726 = _10(((uint64_t(_2716) << 32u) | uint64_t(_2711)) + (uint64_t(((uint(_2569 + (int((uint(_2693) < uint(_2571)) ? 4294967295u : 0u) & 1)) << 2u) | (_2701 >> 30u)) & 1023u) * 16ul))._m0;
+    uint _2731 = uintPointer(_2726 + uint64_t(_2701 & 1073741823u)).value;
+    _31 _2737 = _34(_44._m6[0u])._m0[1u];
+    int _2741 = int(_2737._m0[0].y) + (int((uint(_2555) < uint(_2549)) ? 4294967295u : 0u) & 1);
+    uint _2742 = uint(_2555);
+    uint _2752 = _37(_44._m0)._m0[108u].x;
+    uint _2757 = _37(_44._m0)._m0[108u].y;
+    uint64_t _2767 = _10(((uint64_t(_2757) << 32u) | uint64_t(_2752)) + (uint64_t(((uint(_2741) << 2u) | (_2742 >> 30u)) & 1023u) * 16ul))._m0;
+    uint _2772 = uintPointer(_2767 + uint64_t(_2742 & 1073741823u)).value;
+    int _2774 = _2555 + 16;
+    uint _2782 = uint(_2774);
+    uint _2792 = _37(_44._m0)._m0[108u].x;
+    uint _2797 = _37(_44._m0)._m0[108u].y;
+    uint64_t _2807 = _10(((uint64_t(_2797) << 32u) | uint64_t(_2792)) + (uint64_t(((uint(_2741 + (int((uint(_2774) < uint(_2555)) ? 4294967295u : 0u) & 1)) << 2u) | (_2782 >> 30u)) & 1023u) * 16ul))._m0;
+    uint _2812 = uintPointer(_2807 + uint64_t(_2782 & 1073741823u)).value;
+    int _2817 = (_709 * 80) + _708;
+    int _2818 = _2519 + 32;
+    _31 _2820 = _34(_44._m6[0u])._m0[0u];
+    int _2824 = _2519 + int(_2820._m0[1].x);
+    int _2830 = floatBitsToInt(uintBitsToFloat(gl_SubgroupInvocationID)) & (-32);
+    int _2832 = floatBitsToInt(uintBitsToFloat(gl_SubgroupInvocationID)) & 31;
+    uint _2848 = _55[uint(floatBitsToInt(uintBitsToFloat(subgroupShuffle(uint(_2817), uint(_2830 + int(uint(_2832) >> 2u))))) + ((_2832 & 3) << 2)) >> 2u];
+    float _2849 = uintBitsToFloat(_2848);
+    uint _2866 = _55[uint(floatBitsToInt(uintBitsToFloat(subgroupShuffle(uint(_2817), uint(_2830 + (int(uint(_2832) >> 2u) + 8))))) + ((_2832 & 3) << 2)) >> 2u];
+    float _2867 = uintBitsToFloat(_2866);
+    uint _2884 = _55[uint(floatBitsToInt(uintBitsToFloat(subgroupShuffle(uint(_2817), uint(_2830 + (int(uint(_2832) >> 2u) + 16))))) + ((_2832 & 3) << 2)) >> 2u];
+    float _2885 = uintBitsToFloat(_2884);
+    uint _2902 = _55[uint(floatBitsToInt(uintBitsToFloat(subgroupShuffle(uint(_2817), uint(_2830 + (int(uint(_2832) >> 2u) + 24))))) + ((_2832 & 3) << 2)) >> 2u];
+    float _2903 = uintBitsToFloat(_2902);
+    _31 _2905 = _34(_44._m6[0u])._m0[1u];
+    int _2909 = _2818 + int(_2905._m0[1].x);
+    int _2930 = floatBitsToInt(uintBitsToFloat(gl_SubgroupInvocationID)) & (-32);
+    int _2932 = floatBitsToInt(uintBitsToFloat(gl_SubgroupInvocationID)) & 31;
+    uint _2949 = _55[uint((floatBitsToInt(uintBitsToFloat(subgroupShuffle(uint(_2817), uint(_2930 + int(uint(_2932) >> 2u))))) + ((_2932 & 3) << 2)) + 32) >> 2u];
+    float _2950 = uintBitsToFloat(_2949);
+    uint _2968 = _55[uint((floatBitsToInt(uintBitsToFloat(subgroupShuffle(uint(_2817), uint(_2930 + (int(uint(_2932) >> 2u) + 8))))) + ((_2932 & 3) << 2)) + 32) >> 2u];
+    float _2969 = uintBitsToFloat(_2968);
+    uint _2987 = _55[uint((floatBitsToInt(uintBitsToFloat(subgroupShuffle(uint(_2817), uint(_2930 + (int(uint(_2932) >> 2u) + 16))))) + ((_2932 & 3) << 2)) + 32) >> 2u];
+    float _2988 = uintBitsToFloat(_2987);
+    uint _3006 = _55[uint((floatBitsToInt(uintBitsToFloat(subgroupShuffle(uint(_2817), uint(_2930 + (int(uint(_2932) >> 2u) + 24))))) + ((_2932 & 3) << 2)) + 32) >> 2u];
+    float _3007 = uintBitsToFloat(_3006);
+    _31 _3012 = _34(_44._m6[0u])._m0[1u];
+    int _3016 = int(_3012._m0[1].y) + (int((uint((int((uint(_2909) < uint(_2818)) ? 4294967295u : 0u) & 1) + (int((uint(_2909) < uint(_2909)) ? 4294967295u : 0u) & 1)) != 0u) ? 4294967295u : 0u) & 1);
+        HMMA_RESULT _3039;
+        HMMA_RESULT _3046;
+        {
+            uint hmma_base = hmma_warp_base();
+            uint a0_row = subgroupBroadcast(uint(floatBitsToInt(uintBitsToFloat(subgroupShuffle(uint(_2817), uint(_2830 + int(uint(_2832) >> 2u))))) + ((_2832 & 3) << 2)) >> 2u, 0u);
+            uint a1_row = subgroupBroadcast(uint((floatBitsToInt(uintBitsToFloat(subgroupShuffle(uint(_2817), uint(_2930 + int(uint(_2932) >> 2u))))) + ((_2932 & 3) << 2)) + 32) >> 2u, 0u);
+            hmma_sync();
+            HMMA_SUM sum0_top;
+            HMMA_SUM sum0_bottom;
+            hmma_store(hmma_base + 0u, floatBitsToInt(uintBitsToFloat(_2611)), floatBitsToInt(uintBitsToFloat(_2651)), floatBitsToInt(uintBitsToFloat(_2691)), floatBitsToInt(uintBitsToFloat(_2731)));
+            hmma_store(hmma_base + 128u, int(bitfieldInsert(bitfieldExtract(_828, int(uint((_824 & 3) << 3)), int(16u)), bitfieldExtract(_845, int(uint((_841 & 3) << 3)), int(16u)), int(16u), int(16u))), int(bitfieldInsert(bitfieldExtract(_914, int(uint((_910 & 3) << 3)), int(16u)), bitfieldExtract(_933, int(uint((_929 & 3) << 3)), int(16u)), int(16u), int(16u))), int(bitfieldInsert(bitfieldExtract(_870, int(uint((_866 & 3) << 3)), int(16u)), bitfieldExtract(_889, int(uint((_885 & 3) << 3)), int(16u)), int(16u), int(16u))), int(bitfieldInsert(bitfieldExtract(_958, int(uint((_954 & 3) << 3)), int(16u)), bitfieldExtract(_977, int(uint((_973 & 3) << 3)), int(16u)), int(16u), int(16u))));
+            hmma_store(hmma_base + 256u, int(bitfieldInsert(bitfieldExtract(_1025, int(uint((_1021 & 3) << 3)), int(16u)), bitfieldExtract(_1042, int(uint((_1038 & 3) << 3)), int(16u)), int(16u), int(16u))), int(bitfieldInsert(bitfieldExtract(_1109, int(uint((_1105 & 3) << 3)), int(16u)), bitfieldExtract(_1126, int(uint((_1122 & 3) << 3)), int(16u)), int(16u), int(16u))), int(bitfieldInsert(bitfieldExtract(_1067, int(uint((_1063 & 3) << 3)), int(16u)), bitfieldExtract(_1084, int(uint((_1080 & 3) << 3)), int(16u)), int(16u), int(16u))), int(bitfieldInsert(bitfieldExtract(_1151, int(uint((_1147 & 3) << 3)), int(16u)), bitfieldExtract(_1168, int(uint((_1164 & 3) << 3)), int(16u)), int(16u), int(16u))));
+            hmma_sync();
+            hmma_load_sum(sum0_top, sum0_bottom, hmma_base + 0u);
+            hmma_step_rows(sum0_top, sum0_bottom, a0_row, 20u, hmma_base + 128u);
+            hmma_step_rows(sum0_top, sum0_bottom, a1_row, 20u, hmma_base + 256u);
+            hmma_sync();
+            hmma_store_sum(sum0_top, sum0_bottom, hmma_base + 0u);
+            hmma_sync();
+            _3039 = hmma_result(hmma_base + 0u, false);
+            _3046 = hmma_result(hmma_base + 0u, true);
+        }
+    precise float _3068 = fma(unpackHalf2x16(uint(_3039._m0)).x, 1.0, unpackHalf2x16(_2772).x);
+    precise float _3085 = fma(unpackHalf2x16(uint(_3039._m0)).y, 1.0, unpackHalf2x16(_2772).y);
+    _31 _3103 = _34(_44._m6[0u])._m0[0u];
+    uintPointer(_44._m6[1u] + (uint64_t(uint((_2559 + _2824) - int(_3103._m0[1].x)) >> 2u) * 4ul)).value = packHalf2x16(vec2(isnan(_3068) ? uintBitsToFloat(0x7fffe000u /* nan */) : intBitsToFloat((uint(floatBitsToInt(_3068) & int(0x80000000)) != 0u) ? 0 : floatBitsToInt(_3068)), isnan(_3085) ? uintBitsToFloat(0x7fffe000u /* nan */) : intBitsToFloat((uint(floatBitsToInt(_3085) & int(0x80000000)) != 0u) ? 0 : floatBitsToInt(_3085))));
+    precise float _3131 = fma(unpackHalf2x16(uint(_3046._m0)).x, 1.0, unpackHalf2x16(_2812).x);
+    precise float _3145 = fma(unpackHalf2x16(uint(_3046._m0)).y, 1.0, unpackHalf2x16(_2812).y);
+    precise float _3177 = fma(unpackHalf2x16(uint(_3039._m1)).x, 1.0, unpackHalf2x16(_2772).x);
+    precise float _3191 = fma(unpackHalf2x16(uint(_3039._m1)).y, 1.0, unpackHalf2x16(_2772).y);
+    precise float _3223 = fma(unpackHalf2x16(uint(_3046._m1)).x, 1.0, unpackHalf2x16(_2812).x);
+    precise float _3237 = fma(unpackHalf2x16(uint(_3046._m1)).y, 1.0, unpackHalf2x16(_2812).y);
+    _31 _3255 = _34(_44._m6[0u])._m0[0u];
+    uintPointer(_44._m6[1u] + (uint64_t(uint((_2570 + _2824) - int(_3255._m0[1].x)) >> 2u) * 4ul)).value = packHalf2x16(vec2(isnan(_3131) ? uintBitsToFloat(0x7fffe000u /* nan */) : intBitsToFloat((uint(floatBitsToInt(_3131) & int(0x80000000)) != 0u) ? 0 : floatBitsToInt(_3131)), isnan(_3145) ? uintBitsToFloat(0x7fffe000u /* nan */) : intBitsToFloat((uint(floatBitsToInt(_3145) & int(0x80000000)) != 0u) ? 0 : floatBitsToInt(_3145))));
+    _31 _3268 = _34(_44._m6[0u])._m0[0u];
+    uintPointer(_44._m6[1u] + (uint64_t(uint((_2572 + _2824) - int(_3268._m0[1].x)) >> 2u) * 4ul)).value = packHalf2x16(vec2(isnan(_3177) ? uintBitsToFloat(0x7fffe000u /* nan */) : intBitsToFloat((uint(floatBitsToInt(_3177) & int(0x80000000)) != 0u) ? 0 : floatBitsToInt(_3177)), isnan(_3191) ? uintBitsToFloat(0x7fffe000u /* nan */) : intBitsToFloat((uint(floatBitsToInt(_3191) & int(0x80000000)) != 0u) ? 0 : floatBitsToInt(_3191))));
+    _31 _3281 = _34(_44._m6[0u])._m0[0u];
+    uintPointer(_44._m6[1u] + (uint64_t(uint((_2571 + _2824) - int(_3281._m0[1].x)) >> 2u) * 4ul)).value = packHalf2x16(vec2(isnan(_3223) ? uintBitsToFloat(0x7fffe000u /* nan */) : intBitsToFloat((uint(floatBitsToInt(_3223) & int(0x80000000)) != 0u) ? 0 : floatBitsToInt(_3223)), isnan(_3237) ? uintBitsToFloat(0x7fffe000u /* nan */) : intBitsToFloat((uint(floatBitsToInt(_3237) & int(0x80000000)) != 0u) ? 0 : floatBitsToInt(_3237))));
+    int _3292 = _2559 + _2909;
+    uint _3300 = uint(_3292);
+    uint _3310 = _37(_44._m0)._m0[108u].x;
+    uint _3315 = _37(_44._m0)._m0[108u].y;
+    uint64_t _3325 = _10(((uint64_t(_3315) << 32u) | uint64_t(_3310)) + (uint64_t(((uint(_3016 + (int((uint(_3292) < uint(_2559)) ? 4294967295u : 0u) & 1)) << 2u) | (_3300 >> 30u)) & 1023u) * 16ul))._m0;
+    uint _3330 = uintPointer(_3325 + uint64_t(_3300 & 1073741823u)).value;
+    int _3332 = _2572 + _2909;
+    uint _3340 = uint(_3332);
+    uint _3350 = _37(_44._m0)._m0[108u].x;
+    uint _3355 = _37(_44._m0)._m0[108u].y;
+    uint64_t _3365 = _10(((uint64_t(_3355) << 32u) | uint64_t(_3350)) + (uint64_t(((uint(_3016 + (int((uint(_3332) < uint(_2572)) ? 4294967295u : 0u) & 1)) << 2u) | (_3340 >> 30u)) & 1023u) * 16ul))._m0;
+    uint _3370 = uintPointer(_3365 + uint64_t(_3340 & 1073741823u)).value;
+    int _3372 = _2570 + _2909;
+    uint _3380 = uint(_3372);
+    uint _3390 = _37(_44._m0)._m0[108u].x;
+    uint _3395 = _37(_44._m0)._m0[108u].y;
+    uint64_t _3405 = _10(((uint64_t(_3395) << 32u) | uint64_t(_3390)) + (uint64_t(((uint(_3016 + (int((uint(_3372) < uint(_2570)) ? 4294967295u : 0u) & 1)) << 2u) | (_3380 >> 30u)) & 1023u) * 16ul))._m0;
+    uint _3410 = uintPointer(_3405 + uint64_t(_3380 & 1073741823u)).value;
+    int _3412 = _2571 + _2909;
+    uint _3420 = uint(_3412);
+    uint _3430 = _37(_44._m0)._m0[108u].x;
+    uint _3435 = _37(_44._m0)._m0[108u].y;
+    uint64_t _3445 = _10(((uint64_t(_3435) << 32u) | uint64_t(_3430)) + (uint64_t(((uint(_3016 + (int((uint(_3412) < uint(_2571)) ? 4294967295u : 0u) & 1)) << 2u) | (_3420 >> 30u)) & 1023u) * 16ul))._m0;
+    uint _3450 = uintPointer(_3445 + uint64_t(_3420 & 1073741823u)).value;
+    int _3454 = _2519 + 30720;
+    _31 _3456 = _34(_44._m6[0u])._m0[0u];
+    int _3460 = _2818 + int(_3456._m0[1].x);
+    _31 _3462 = _34(_44._m6[0u])._m0[1u];
+    int _3466 = _3454 + int(_3462._m0[1].x);
+    _31 _3486 = _34(_44._m6[0u])._m0[1u];
+    int _3490 = int(_3486._m0[1].y) + (int((uint((int((uint(_3466) < uint(_3454)) ? 4294967295u : 0u) & 1) + (int((uint(_3466) < uint(_3466)) ? 4294967295u : 0u) & 1)) != 0u) ? 4294967295u : 0u) & 1);
+        HMMA_RESULT _3513;
+        HMMA_RESULT _3520;
+        {
+            uint hmma_base = hmma_warp_base();
+            uint a0_row = subgroupBroadcast(uint(floatBitsToInt(uintBitsToFloat(subgroupShuffle(uint(_2817), uint(_2830 + int(uint(_2832) >> 2u))))) + ((_2832 & 3) << 2)) >> 2u, 0u);
+            uint a1_row = subgroupBroadcast(uint((floatBitsToInt(uintBitsToFloat(subgroupShuffle(uint(_2817), uint(_2930 + int(uint(_2932) >> 2u))))) + ((_2932 & 3) << 2)) + 32) >> 2u, 0u);
+            hmma_sync();
+            HMMA_SUM sum0_top;
+            HMMA_SUM sum0_bottom;
+            hmma_store(hmma_base + 0u, floatBitsToInt(uintBitsToFloat(_3330)), floatBitsToInt(uintBitsToFloat(_3370)), floatBitsToInt(uintBitsToFloat(_3410)), floatBitsToInt(uintBitsToFloat(_3450)));
+            hmma_store(hmma_base + 128u, int(bitfieldInsert(bitfieldExtract(_1216, int(uint((_1212 & 3) << 3)), int(16u)), bitfieldExtract(_1233, int(uint((_1229 & 3) << 3)), int(16u)), int(16u), int(16u))), int(bitfieldInsert(bitfieldExtract(_1300, int(uint((_1296 & 3) << 3)), int(16u)), bitfieldExtract(_1317, int(uint((_1313 & 3) << 3)), int(16u)), int(16u), int(16u))), int(bitfieldInsert(bitfieldExtract(_1258, int(uint((_1254 & 3) << 3)), int(16u)), bitfieldExtract(_1275, int(uint((_1271 & 3) << 3)), int(16u)), int(16u), int(16u))), int(bitfieldInsert(bitfieldExtract(_1342, int(uint((_1338 & 3) << 3)), int(16u)), bitfieldExtract(_1359, int(uint((_1355 & 3) << 3)), int(16u)), int(16u), int(16u))));
+            hmma_store(hmma_base + 256u, int(bitfieldInsert(bitfieldExtract(_1407, int(uint((_1403 & 3) << 3)), int(16u)), bitfieldExtract(_1424, int(uint((_1420 & 3) << 3)), int(16u)), int(16u), int(16u))), int(bitfieldInsert(bitfieldExtract(_1491, int(uint((_1487 & 3) << 3)), int(16u)), bitfieldExtract(_1508, int(uint((_1504 & 3) << 3)), int(16u)), int(16u), int(16u))), int(bitfieldInsert(bitfieldExtract(_1449, int(uint((_1445 & 3) << 3)), int(16u)), bitfieldExtract(_1466, int(uint((_1462 & 3) << 3)), int(16u)), int(16u), int(16u))), int(bitfieldInsert(bitfieldExtract(_1533, int(uint((_1529 & 3) << 3)), int(16u)), bitfieldExtract(_1550, int(uint((_1546 & 3) << 3)), int(16u)), int(16u), int(16u))));
+            hmma_sync();
+            hmma_load_sum(sum0_top, sum0_bottom, hmma_base + 0u);
+            hmma_step_rows(sum0_top, sum0_bottom, a0_row, 20u, hmma_base + 128u);
+            hmma_step_rows(sum0_top, sum0_bottom, a1_row, 20u, hmma_base + 256u);
+            hmma_sync();
+            hmma_store_sum(sum0_top, sum0_bottom, hmma_base + 0u);
+            hmma_sync();
+            _3513 = hmma_result(hmma_base + 0u, false);
+            _3520 = hmma_result(hmma_base + 0u, true);
+        }
+    precise float _3539 = fma(unpackHalf2x16(uint(_3513._m0)).x, 1.0, unpackHalf2x16(_2772).x);
+    precise float _3553 = fma(unpackHalf2x16(uint(_3513._m0)).y, 1.0, unpackHalf2x16(_2772).y);
+    _31 _3571 = _34(_44._m6[0u])._m0[0u];
+    uintPointer(_44._m6[1u] + (uint64_t(uint((_2559 + _3460) - int(_3571._m0[1].x)) >> 2u) * 4ul)).value = packHalf2x16(vec2(isnan(_3539) ? uintBitsToFloat(0x7fffe000u /* nan */) : intBitsToFloat((uint(floatBitsToInt(_3539) & int(0x80000000)) != 0u) ? 0 : floatBitsToInt(_3539)), isnan(_3553) ? uintBitsToFloat(0x7fffe000u /* nan */) : intBitsToFloat((uint(floatBitsToInt(_3553) & int(0x80000000)) != 0u) ? 0 : floatBitsToInt(_3553))));
+    precise float _3598 = fma(unpackHalf2x16(uint(_3520._m0)).x, 1.0, unpackHalf2x16(_2812).x);
+    precise float _3612 = fma(unpackHalf2x16(uint(_3520._m0)).y, 1.0, unpackHalf2x16(_2812).y);
+    precise float _3644 = fma(unpackHalf2x16(uint(_3513._m1)).x, 1.0, unpackHalf2x16(_2772).x);
+    precise float _3658 = fma(unpackHalf2x16(uint(_3513._m1)).y, 1.0, unpackHalf2x16(_2772).y);
+    precise float _3690 = fma(unpackHalf2x16(uint(_3520._m1)).x, 1.0, unpackHalf2x16(_2812).x);
+    precise float _3704 = fma(unpackHalf2x16(uint(_3520._m1)).y, 1.0, unpackHalf2x16(_2812).y);
+    _31 _3722 = _34(_44._m6[0u])._m0[0u];
+    uintPointer(_44._m6[1u] + (uint64_t(uint((_2570 + _3460) - int(_3722._m0[1].x)) >> 2u) * 4ul)).value = packHalf2x16(vec2(isnan(_3598) ? uintBitsToFloat(0x7fffe000u /* nan */) : intBitsToFloat((uint(floatBitsToInt(_3598) & int(0x80000000)) != 0u) ? 0 : floatBitsToInt(_3598)), isnan(_3612) ? uintBitsToFloat(0x7fffe000u /* nan */) : intBitsToFloat((uint(floatBitsToInt(_3612) & int(0x80000000)) != 0u) ? 0 : floatBitsToInt(_3612))));
+    _31 _3735 = _34(_44._m6[0u])._m0[0u];
+    uintPointer(_44._m6[1u] + (uint64_t(uint((_2572 + _3460) - int(_3735._m0[1].x)) >> 2u) * 4ul)).value = packHalf2x16(vec2(isnan(_3644) ? uintBitsToFloat(0x7fffe000u /* nan */) : intBitsToFloat((uint(floatBitsToInt(_3644) & int(0x80000000)) != 0u) ? 0 : floatBitsToInt(_3644)), isnan(_3658) ? uintBitsToFloat(0x7fffe000u /* nan */) : intBitsToFloat((uint(floatBitsToInt(_3658) & int(0x80000000)) != 0u) ? 0 : floatBitsToInt(_3658))));
+    _31 _3748 = _34(_44._m6[0u])._m0[0u];
+    uintPointer(_44._m6[1u] + (uint64_t(uint((_2571 + _3460) - int(_3748._m0[1].x)) >> 2u) * 4ul)).value = packHalf2x16(vec2(isnan(_3690) ? uintBitsToFloat(0x7fffe000u /* nan */) : intBitsToFloat((uint(floatBitsToInt(_3690) & int(0x80000000)) != 0u) ? 0 : floatBitsToInt(_3690)), isnan(_3704) ? uintBitsToFloat(0x7fffe000u /* nan */) : intBitsToFloat((uint(floatBitsToInt(_3704) & int(0x80000000)) != 0u) ? 0 : floatBitsToInt(_3704))));
+    int _3759 = _2559 + _3466;
+    uint _3767 = uint(_3759);
+    uint _3777 = _37(_44._m0)._m0[108u].x;
+    uint _3782 = _37(_44._m0)._m0[108u].y;
+    uint64_t _3792 = _10(((uint64_t(_3782) << 32u) | uint64_t(_3777)) + (uint64_t(((uint(_3490 + (int((uint(_3759) < uint(_2559)) ? 4294967295u : 0u) & 1)) << 2u) | (_3767 >> 30u)) & 1023u) * 16ul))._m0;
+    uint _3797 = uintPointer(_3792 + uint64_t(_3767 & 1073741823u)).value;
+    int _3799 = _2572 + _3466;
+    uint _3807 = uint(_3799);
+    uint _3817 = _37(_44._m0)._m0[108u].x;
+    uint _3822 = _37(_44._m0)._m0[108u].y;
+    uint64_t _3832 = _10(((uint64_t(_3822) << 32u) | uint64_t(_3817)) + (uint64_t(((uint(_3490 + (int((uint(_3799) < uint(_2572)) ? 4294967295u : 0u) & 1)) << 2u) | (_3807 >> 30u)) & 1023u) * 16ul))._m0;
+    uint _3837 = uintPointer(_3832 + uint64_t(_3807 & 1073741823u)).value;
+    int _3839 = _2570 + _3466;
+    uint _3847 = uint(_3839);
+    uint _3857 = _37(_44._m0)._m0[108u].x;
+    uint _3862 = _37(_44._m0)._m0[108u].y;
+    uint64_t _3872 = _10(((uint64_t(_3862) << 32u) | uint64_t(_3857)) + (uint64_t(((uint(_3490 + (int((uint(_3839) < uint(_2570)) ? 4294967295u : 0u) & 1)) << 2u) | (_3847 >> 30u)) & 1023u) * 16ul))._m0;
+    uint _3877 = uintPointer(_3872 + uint64_t(_3847 & 1073741823u)).value;
+    int _3879 = _2571 + _3466;
+    uint _3887 = uint(_3879);
+    uint _3897 = _37(_44._m0)._m0[108u].x;
+    uint _3902 = _37(_44._m0)._m0[108u].y;
+    uint64_t _3912 = _10(((uint64_t(_3902) << 32u) | uint64_t(_3897)) + (uint64_t(((uint(_3490 + (int((uint(_3879) < uint(_2571)) ? 4294967295u : 0u) & 1)) << 2u) | (_3887 >> 30u)) & 1023u) * 16ul))._m0;
+    uint _3917 = uintPointer(_3912 + uint64_t(_3887 & 1073741823u)).value;
+    int _3921 = _2519 + 30752;
+    _31 _3923 = _34(_44._m6[0u])._m0[0u];
+    int _3927 = _3454 + int(_3923._m0[1].x);
+    _31 _3929 = _34(_44._m6[0u])._m0[1u];
+    int _3933 = _3921 + int(_3929._m0[1].x);
+    _31 _3953 = _34(_44._m6[0u])._m0[1u];
+    int _3957 = int(_3953._m0[1].y) + (int((uint((int((uint(_3933) < uint(_3921)) ? 4294967295u : 0u) & 1) + (int((uint(_3933) < uint(_3933)) ? 4294967295u : 0u) & 1)) != 0u) ? 4294967295u : 0u) & 1);
+        HMMA_RESULT _3980;
+        HMMA_RESULT _3987;
+        {
+            uint hmma_base = hmma_warp_base();
+            uint a0_row = subgroupBroadcast(uint(floatBitsToInt(uintBitsToFloat(subgroupShuffle(uint(_2817), uint(_2830 + int(uint(_2832) >> 2u))))) + ((_2832 & 3) << 2)) >> 2u, 0u);
+            uint a1_row = subgroupBroadcast(uint((floatBitsToInt(uintBitsToFloat(subgroupShuffle(uint(_2817), uint(_2930 + int(uint(_2932) >> 2u))))) + ((_2932 & 3) << 2)) + 32) >> 2u, 0u);
+            hmma_sync();
+            HMMA_SUM sum0_top;
+            HMMA_SUM sum0_bottom;
+            hmma_store(hmma_base + 0u, floatBitsToInt(uintBitsToFloat(_3797)), floatBitsToInt(uintBitsToFloat(_3837)), floatBitsToInt(uintBitsToFloat(_3877)), floatBitsToInt(uintBitsToFloat(_3917)));
+            hmma_store(hmma_base + 128u, int(bitfieldInsert(bitfieldExtract(_1598, int(uint((_1594 & 3) << 3)), int(16u)), bitfieldExtract(_1615, int(uint((_1611 & 3) << 3)), int(16u)), int(16u), int(16u))), int(bitfieldInsert(bitfieldExtract(_1682, int(uint((_1678 & 3) << 3)), int(16u)), bitfieldExtract(_1699, int(uint((_1695 & 3) << 3)), int(16u)), int(16u), int(16u))), int(bitfieldInsert(bitfieldExtract(_1640, int(uint((_1636 & 3) << 3)), int(16u)), bitfieldExtract(_1657, int(uint((_1653 & 3) << 3)), int(16u)), int(16u), int(16u))), int(bitfieldInsert(bitfieldExtract(_1724, int(uint((_1720 & 3) << 3)), int(16u)), bitfieldExtract(_1741, int(uint((_1737 & 3) << 3)), int(16u)), int(16u), int(16u))));
+            hmma_store(hmma_base + 256u, int(bitfieldInsert(bitfieldExtract(_1789, int(uint((_1785 & 3) << 3)), int(16u)), bitfieldExtract(_1806, int(uint((_1802 & 3) << 3)), int(16u)), int(16u), int(16u))), int(bitfieldInsert(bitfieldExtract(_1873, int(uint((_1869 & 3) << 3)), int(16u)), bitfieldExtract(_1890, int(uint((_1886 & 3) << 3)), int(16u)), int(16u), int(16u))), int(bitfieldInsert(bitfieldExtract(_1831, int(uint((_1827 & 3) << 3)), int(16u)), bitfieldExtract(_1848, int(uint((_1844 & 3) << 3)), int(16u)), int(16u), int(16u))), int(bitfieldInsert(bitfieldExtract(_1915, int(uint((_1911 & 3) << 3)), int(16u)), bitfieldExtract(_1932, int(uint((_1928 & 3) << 3)), int(16u)), int(16u), int(16u))));
+            hmma_sync();
+            hmma_load_sum(sum0_top, sum0_bottom, hmma_base + 0u);
+            hmma_step_rows(sum0_top, sum0_bottom, a0_row, 20u, hmma_base + 128u);
+            hmma_step_rows(sum0_top, sum0_bottom, a1_row, 20u, hmma_base + 256u);
+            hmma_sync();
+            hmma_store_sum(sum0_top, sum0_bottom, hmma_base + 0u);
+            hmma_sync();
+            _3980 = hmma_result(hmma_base + 0u, false);
+            _3987 = hmma_result(hmma_base + 0u, true);
+        }
+    precise float _4006 = fma(unpackHalf2x16(uint(_3980._m0)).x, 1.0, unpackHalf2x16(_2772).x);
+    precise float _4020 = fma(unpackHalf2x16(uint(_3980._m0)).y, 1.0, unpackHalf2x16(_2772).y);
+    _31 _4038 = _34(_44._m6[0u])._m0[0u];
+    uintPointer(_44._m6[1u] + (uint64_t(uint((_2559 + _3927) - int(_4038._m0[1].x)) >> 2u) * 4ul)).value = packHalf2x16(vec2(isnan(_4006) ? uintBitsToFloat(0x7fffe000u /* nan */) : intBitsToFloat((uint(floatBitsToInt(_4006) & int(0x80000000)) != 0u) ? 0 : floatBitsToInt(_4006)), isnan(_4020) ? uintBitsToFloat(0x7fffe000u /* nan */) : intBitsToFloat((uint(floatBitsToInt(_4020) & int(0x80000000)) != 0u) ? 0 : floatBitsToInt(_4020))));
+    precise float _4065 = fma(unpackHalf2x16(uint(_3987._m0)).x, 1.0, unpackHalf2x16(_2812).x);
+    precise float _4079 = fma(unpackHalf2x16(uint(_3987._m0)).y, 1.0, unpackHalf2x16(_2812).y);
+    precise float _4111 = fma(unpackHalf2x16(uint(_3980._m1)).x, 1.0, unpackHalf2x16(_2772).x);
+    precise float _4125 = fma(unpackHalf2x16(uint(_3980._m1)).y, 1.0, unpackHalf2x16(_2772).y);
+    precise float _4157 = fma(unpackHalf2x16(uint(_3987._m1)).x, 1.0, unpackHalf2x16(_2812).x);
+    precise float _4171 = fma(unpackHalf2x16(uint(_3987._m1)).y, 1.0, unpackHalf2x16(_2812).y);
+    _31 _4189 = _34(_44._m6[0u])._m0[0u];
+    uintPointer(_44._m6[1u] + (uint64_t(uint((_2570 + _3927) - int(_4189._m0[1].x)) >> 2u) * 4ul)).value = packHalf2x16(vec2(isnan(_4065) ? uintBitsToFloat(0x7fffe000u /* nan */) : intBitsToFloat((uint(floatBitsToInt(_4065) & int(0x80000000)) != 0u) ? 0 : floatBitsToInt(_4065)), isnan(_4079) ? uintBitsToFloat(0x7fffe000u /* nan */) : intBitsToFloat((uint(floatBitsToInt(_4079) & int(0x80000000)) != 0u) ? 0 : floatBitsToInt(_4079))));
+    _31 _4202 = _34(_44._m6[0u])._m0[0u];
+    uintPointer(_44._m6[1u] + (uint64_t(uint((_2572 + _3927) - int(_4202._m0[1].x)) >> 2u) * 4ul)).value = packHalf2x16(vec2(isnan(_4111) ? uintBitsToFloat(0x7fffe000u /* nan */) : intBitsToFloat((uint(floatBitsToInt(_4111) & int(0x80000000)) != 0u) ? 0 : floatBitsToInt(_4111)), isnan(_4125) ? uintBitsToFloat(0x7fffe000u /* nan */) : intBitsToFloat((uint(floatBitsToInt(_4125) & int(0x80000000)) != 0u) ? 0 : floatBitsToInt(_4125))));
+    _31 _4215 = _34(_44._m6[0u])._m0[0u];
+    uintPointer(_44._m6[1u] + (uint64_t(uint((_2571 + _3927) - int(_4215._m0[1].x)) >> 2u) * 4ul)).value = packHalf2x16(vec2(isnan(_4157) ? uintBitsToFloat(0x7fffe000u /* nan */) : intBitsToFloat((uint(floatBitsToInt(_4157) & int(0x80000000)) != 0u) ? 0 : floatBitsToInt(_4157)), isnan(_4171) ? uintBitsToFloat(0x7fffe000u /* nan */) : intBitsToFloat((uint(floatBitsToInt(_4171) & int(0x80000000)) != 0u) ? 0 : floatBitsToInt(_4171))));
+    int _4226 = _2559 + _3933;
+    uint _4234 = uint(_4226);
+    uint _4244 = _37(_44._m0)._m0[108u].x;
+    uint _4249 = _37(_44._m0)._m0[108u].y;
+    uint64_t _4259 = _10(((uint64_t(_4249) << 32u) | uint64_t(_4244)) + (uint64_t(((uint(_3957 + (int((uint(_4226) < uint(_2559)) ? 4294967295u : 0u) & 1)) << 2u) | (_4234 >> 30u)) & 1023u) * 16ul))._m0;
+    uint _4264 = uintPointer(_4259 + uint64_t(_4234 & 1073741823u)).value;
+    int _4266 = _2572 + _3933;
+    uint _4274 = uint(_4266);
+    uint _4284 = _37(_44._m0)._m0[108u].x;
+    uint _4289 = _37(_44._m0)._m0[108u].y;
+    uint64_t _4299 = _10(((uint64_t(_4289) << 32u) | uint64_t(_4284)) + (uint64_t(((uint(_3957 + (int((uint(_4266) < uint(_2572)) ? 4294967295u : 0u) & 1)) << 2u) | (_4274 >> 30u)) & 1023u) * 16ul))._m0;
+    uint _4304 = uintPointer(_4299 + uint64_t(_4274 & 1073741823u)).value;
+    int _4306 = _2570 + _3933;
+    uint _4314 = uint(_4306);
+    uint _4324 = _37(_44._m0)._m0[108u].x;
+    uint _4329 = _37(_44._m0)._m0[108u].y;
+    uint64_t _4339 = _10(((uint64_t(_4329) << 32u) | uint64_t(_4324)) + (uint64_t(((uint(_3957 + (int((uint(_4306) < uint(_2570)) ? 4294967295u : 0u) & 1)) << 2u) | (_4314 >> 30u)) & 1023u) * 16ul))._m0;
+    uint _4344 = uintPointer(_4339 + uint64_t(_4314 & 1073741823u)).value;
+    int _4346 = _2571 + _3933;
+    uint _4354 = uint(_4346);
+    uint _4364 = _37(_44._m0)._m0[108u].x;
+    uint _4369 = _37(_44._m0)._m0[108u].y;
+    uint64_t _4379 = _10(((uint64_t(_4369) << 32u) | uint64_t(_4364)) + (uint64_t(((uint(_3957 + (int((uint(_4346) < uint(_2571)) ? 4294967295u : 0u) & 1)) << 2u) | (_4354 >> 30u)) & 1023u) * 16ul))._m0;
+    uint _4384 = uintPointer(_4379 + uint64_t(_4354 & 1073741823u)).value;
+    _31 _4387 = _34(_44._m6[0u])._m0[0u];
+    int _4391 = _3921 + int(_4387._m0[1].x);
+        HMMA_RESULT _4414;
+        HMMA_RESULT _4421;
+        {
+            uint hmma_base = hmma_warp_base();
+            uint a0_row = subgroupBroadcast(uint(floatBitsToInt(uintBitsToFloat(subgroupShuffle(uint(_2817), uint(_2830 + int(uint(_2832) >> 2u))))) + ((_2832 & 3) << 2)) >> 2u, 0u);
+            uint a1_row = subgroupBroadcast(uint((floatBitsToInt(uintBitsToFloat(subgroupShuffle(uint(_2817), uint(_2930 + int(uint(_2932) >> 2u))))) + ((_2932 & 3) << 2)) + 32) >> 2u, 0u);
+            hmma_sync();
+            HMMA_SUM sum0_top;
+            HMMA_SUM sum0_bottom;
+            hmma_store(hmma_base + 0u, floatBitsToInt(uintBitsToFloat(_4264)), floatBitsToInt(uintBitsToFloat(_4304)), floatBitsToInt(uintBitsToFloat(_4344)), floatBitsToInt(uintBitsToFloat(_4384)));
+            hmma_store(hmma_base + 128u, int(bitfieldInsert(bitfieldExtract(_1980, int(uint((_1976 & 3) << 3)), int(16u)), bitfieldExtract(_1997, int(uint((_1993 & 3) << 3)), int(16u)), int(16u), int(16u))), int(bitfieldInsert(bitfieldExtract(_2064, int(uint((_2060 & 3) << 3)), int(16u)), bitfieldExtract(_2081, int(uint((_2077 & 3) << 3)), int(16u)), int(16u), int(16u))), int(bitfieldInsert(bitfieldExtract(_2022, int(uint((_2018 & 3) << 3)), int(16u)), bitfieldExtract(_2039, int(uint((_2035 & 3) << 3)), int(16u)), int(16u), int(16u))), int(bitfieldInsert(bitfieldExtract(_2106, int(uint((_2102 & 3) << 3)), int(16u)), bitfieldExtract(_2123, int(uint((_2119 & 3) << 3)), int(16u)), int(16u), int(16u))));
+            hmma_store(hmma_base + 256u, int(bitfieldInsert(bitfieldExtract(_2171, int(uint((_2167 & 3) << 3)), int(16u)), bitfieldExtract(_2188, int(uint((_2184 & 3) << 3)), int(16u)), int(16u), int(16u))), int(bitfieldInsert(bitfieldExtract(_2255, int(uint((_2251 & 3) << 3)), int(16u)), bitfieldExtract(_2272, int(uint((_2268 & 3) << 3)), int(16u)), int(16u), int(16u))), int(bitfieldInsert(bitfieldExtract(_2213, int(uint((_2209 & 3) << 3)), int(16u)), bitfieldExtract(_2230, int(uint((_2226 & 3) << 3)), int(16u)), int(16u), int(16u))), int(bitfieldInsert(bitfieldExtract(_2297, int(uint((_2293 & 3) << 3)), int(16u)), bitfieldExtract(_2314, int(uint((_2310 & 3) << 3)), int(16u)), int(16u), int(16u))));
+            hmma_sync();
+            hmma_load_sum(sum0_top, sum0_bottom, hmma_base + 0u);
+            hmma_step_rows(sum0_top, sum0_bottom, a0_row, 20u, hmma_base + 128u);
+            hmma_step_rows(sum0_top, sum0_bottom, a1_row, 20u, hmma_base + 256u);
+            hmma_sync();
+            hmma_store_sum(sum0_top, sum0_bottom, hmma_base + 0u);
+            hmma_sync();
+            _4414 = hmma_result(hmma_base + 0u, false);
+            _4421 = hmma_result(hmma_base + 0u, true);
+        }
+    precise float _4440 = fma(unpackHalf2x16(uint(_4414._m0)).x, 1.0, unpackHalf2x16(_2772).x);
+    precise float _4454 = fma(unpackHalf2x16(uint(_4414._m0)).y, 1.0, unpackHalf2x16(_2772).y);
+    precise float _4486 = fma(unpackHalf2x16(uint(_4414._m1)).x, 1.0, unpackHalf2x16(_2772).x);
+    precise float _4500 = fma(unpackHalf2x16(uint(_4414._m1)).y, 1.0, unpackHalf2x16(_2772).y);
+    _31 _4518 = _34(_44._m6[0u])._m0[0u];
+    uintPointer(_44._m6[1u] + (uint64_t(uint((_2559 + _4391) - int(_4518._m0[1].x)) >> 2u) * 4ul)).value = packHalf2x16(vec2(isnan(_4440) ? uintBitsToFloat(0x7fffe000u /* nan */) : intBitsToFloat((uint(floatBitsToInt(_4440) & int(0x80000000)) != 0u) ? 0 : floatBitsToInt(_4440)), isnan(_4454) ? uintBitsToFloat(0x7fffe000u /* nan */) : intBitsToFloat((uint(floatBitsToInt(_4454) & int(0x80000000)) != 0u) ? 0 : floatBitsToInt(_4454))));
+    precise float _4545 = fma(unpackHalf2x16(uint(_4421._m0)).x, 1.0, unpackHalf2x16(_2812).x);
+    precise float _4559 = fma(unpackHalf2x16(uint(_4421._m0)).y, 1.0, unpackHalf2x16(_2812).y);
+    precise float _4591 = fma(unpackHalf2x16(uint(_4421._m1)).x, 1.0, unpackHalf2x16(_2812).x);
+    precise float _4605 = fma(unpackHalf2x16(uint(_4421._m1)).y, 1.0, unpackHalf2x16(_2812).y);
+    _31 _4623 = _34(_44._m6[0u])._m0[0u];
+    uintPointer(_44._m6[1u] + (uint64_t(uint((_2570 + _4391) - int(_4623._m0[1].x)) >> 2u) * 4ul)).value = packHalf2x16(vec2(isnan(_4545) ? uintBitsToFloat(0x7fffe000u /* nan */) : intBitsToFloat((uint(floatBitsToInt(_4545) & int(0x80000000)) != 0u) ? 0 : floatBitsToInt(_4545)), isnan(_4559) ? uintBitsToFloat(0x7fffe000u /* nan */) : intBitsToFloat((uint(floatBitsToInt(_4559) & int(0x80000000)) != 0u) ? 0 : floatBitsToInt(_4559))));
+    _31 _4636 = _34(_44._m6[0u])._m0[0u];
+    uintPointer(_44._m6[1u] + (uint64_t(uint((_2572 + _4391) - int(_4636._m0[1].x)) >> 2u) * 4ul)).value = packHalf2x16(vec2(isnan(_4486) ? uintBitsToFloat(0x7fffe000u /* nan */) : intBitsToFloat((uint(floatBitsToInt(_4486) & int(0x80000000)) != 0u) ? 0 : floatBitsToInt(_4486)), isnan(_4500) ? uintBitsToFloat(0x7fffe000u /* nan */) : intBitsToFloat((uint(floatBitsToInt(_4500) & int(0x80000000)) != 0u) ? 0 : floatBitsToInt(_4500))));
+    _31 _4649 = _34(_44._m6[0u])._m0[0u];
+    uintPointer(_44._m6[1u] + (uint64_t(uint((_2571 + _4391) - int(_4649._m0[1].x)) >> 2u) * 4ul)).value = packHalf2x16(vec2(isnan(_4591) ? uintBitsToFloat(0x7fffe000u /* nan */) : intBitsToFloat((uint(floatBitsToInt(_4591) & int(0x80000000)) != 0u) ? 0 : floatBitsToInt(_4591)), isnan(_4605) ? uintBitsToFloat(0x7fffe000u /* nan */) : intBitsToFloat((uint(floatBitsToInt(_4605) & int(0x80000000)) != 0u) ? 0 : floatBitsToInt(_4605))));
+}
+

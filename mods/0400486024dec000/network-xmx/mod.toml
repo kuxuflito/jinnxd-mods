@@ -1,8 +1,8 @@
 name = "Network on matrix units"
-version = "0.1.0"
+version = "0.2.0"
 platform = "nx2"
 category = "graphics"
-summary = "Runs the game's in-play 4/3 upscale network with cooperative matrix multiply-adds (Intel XMX) instead of the translated lane arithmetic, for the same picture with less GPU work. Needs a GPU with 8x16x16 half-precision cooperative matrices."
+summary = "Runs the game's in-play 4/3 upscale network and the ten network stages of the title screen with cooperative matrix multiply-adds (Intel XMX) instead of the translated lane arithmetic, for the same picture with less GPU work. Needs a GPU with 8x16x16 half-precision cooperative matrices."
 authors = ["kuxuflito"]
 licence = "MIT"
 conflicts = ["networks"]

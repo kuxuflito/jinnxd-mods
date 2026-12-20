@@ -4,3 +4,73 @@ hash = "f7ad851ed375700dc66fd43c86c651e766622dea3ef10bb09be9dfde5c077cab"
 action = "shader"
 module = "network.spv"
 interface = 1
+
+[[programs]]
+stage = "compute"
+hash = "3a814b660b2e16e55b601679d20a68e1e72b09f3839c60fa11e91f1839464541"
+action = "shader"
+module = "title-1.spv"
+interface = 1
+
+[[programs]]
+stage = "compute"
+hash = "3c46e9c48bd87006cbfd8f9929398bffd6416cbf713812597a6e1824c98be085"
+action = "shader"
+module = "title-2.spv"
+interface = 1
+
+[[programs]]
+stage = "compute"
+hash = "fd6b75481647a0ae696f6dde1f3d5fb95eb55d0f69eab9a65df0497b77074b98"
+action = "shader"
+module = "title-3.spv"
+interface = 1
+
+[[programs]]
+stage = "compute"
+hash = "f182aff9b7f3709d80e89661be5df61568c54dc6779f712fb66acab1ec81ae6d"
+action = "shader"
+module = "title-4.spv"
+interface = 1
+
+[[programs]]
+stage = "compute"
+hash = "9697eef2aa3de98a16181014049c9cef9143ceb4b8adf5efa76ed13fa95e2149"
+action = "shader"
+module = "title-5.spv"
+interface = 1
+
+[[programs]]
+stage = "compute"
+hash = "98bc71769cb8d12af5a2233b31db2f3d5645742b7630fde87f2a061f948778d4"
+action = "shader"
+module = "title-6.spv"
+interface = 1
+
+[[programs]]
+stage = "compute"
+hash = "2fbcfa0d39cd1b0b92066181e9a4b78d969fd2aea5851eece4f9b03b6ee5010d"
+action = "shader"
+module = "title-7.spv"
+interface = 1
+
+[[programs]]
+stage = "compute"
+hash = "b62b24ae4cd3986125c52f16d93dcfd87e5a666645a8fbf944d640f63d4a572a"
+action = "shader"
+module = "title-8.spv"
+interface = 1
+
+[[programs]]
+stage = "compute"
+hash = "87b1230b7fb696c90c7cc6979c727bdaa365b6870887bad4f218c39717f31741"
+action = "shader"
+module = "title-9.spv"
+interface = 1
+
+[[programs]]
+stage = "compute"
+hash = "01ac13664ea7da31caee61f7cbf9ba6196a070f29fa179a06a840454ef05c76b"
+action = "shader"
+module = "title-scale.spv"
+interface = 1
