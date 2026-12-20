@@ -183,11 +183,10 @@ relative to the variant's folder.
      when no file is there. These are configuration files the mod and the user
      edit; updates and removal leave them alone.
 4. **Menu.** A game's mods are grouped by category in `categories` order.
-   - An exclusive category is one choice: off, or one of its mods, with each
-     variant of a mod as its own choice (for example "Off", "1920x1080",
-     "2560x1440").
-   - In other categories each mod is a switch; a mod with variants is off or
-     one of its variants.
+   - Each mod is one choice: off or on, or off or one of its variants (for
+     example "Off", "1920x1080", "2560x1440").
+   - In an exclusive category each mod still has its own off; turning one of
+     its mods on turns the category's other mods off.
    - Enabling a mod or variant disables the other choices of its category when
      exclusive, its other variants, and the mods it conflicts with, then offers
      its `settings`, with the chosen variant's added, for the game's settings
