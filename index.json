@@ -393,7 +393,7 @@
       "application_id": "0400486024dec000",
       "id": "faster-shaders",
       "name": "Faster shaders",
-      "version": "0.1.0",
+      "version": "0.1.1",
       "platform": "nx2",
       "category": "graphics",
       "summary": "Runs the game's costliest lighting, terrain, grass, shadow and fog shaders as rewritten programs that draw the same picture with less GPU work.",
@@ -425,24 +425,24 @@
           "destination": "mod",
           "variant": null,
           "path": "shaders/grass-567b3e7c.spv",
-          "size": 307988,
-          "sha256": "7563c2abdf2f1a560b15bdd7bea8fe31f0437804fa78b1b2818172fdc5b1fe95"
+          "size": 312548,
+          "sha256": "7391373fa617ebba38ee2cd413f496862334d4cbad4a3631a39649a7875ce7d0"
         },
         {
           "source": "mods/0400486024dec000/faster-shaders/files/shaders/grass-62dbb07b.spv",
           "destination": "mod",
           "variant": null,
           "path": "shaders/grass-62dbb07b.spv",
-          "size": 291768,
-          "sha256": "b95833ffb5cb7f7e7e8cc8262e25b09c789b24c9d03c49a96453e6395b36db93"
+          "size": 296208,
+          "sha256": "a512e4fac33a4b863e20b4081be440af80e4b7a1e6986404872818186db959a2"
         },
         {
           "source": "mods/0400486024dec000/faster-shaders/files/shaders/grass-tasked-7aaf9611.spv",
           "destination": "mod",
           "variant": null,
           "path": "shaders/grass-tasked-7aaf9611.spv",
-          "size": 318592,
-          "sha256": "775f148d4700fac8b5ceb6dc97869a54a994a0e1fcc1498813ae770a97229810"
+          "size": 323104,
+          "sha256": "5f9715d9ef9ed5ff9d14ff00873f276c081e040b14dda0b5698700599511d5a6"
         },
         {
           "source": "mods/0400486024dec000/faster-shaders/files/shaders/lit-1e825988.spv",

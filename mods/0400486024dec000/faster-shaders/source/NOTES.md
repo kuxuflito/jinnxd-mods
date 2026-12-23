@@ -5,9 +5,16 @@
 - `glsl/NAME.frag` and `glsl/NAME.mesh` are `tools/rewrite.py` applied to the
   spirv-cross GLSL (`spirv-cross --vulkan-semantics`) of jinnxd's translation
   of the stage, shader interface 1, dumped on the laptop (RX 6800M) in
-  December 2026. Every declaration, decoration and execution mode of the
-  translation stays; only `main` changes, plus the float controls and
+  December 2026. Declarations and execution modes stay as the translation has
+  them; only `main` changes, plus the float controls and
   terminate-invocation extension the translation already has in SPIR-V.
+- The way through GLSL drops two kinds of marks. glslc does not write
+  `NoContraction` for a `precise` `fma`, so `build.py` puts it back in the mesh
+  modules. `Volatile` on guest reads and writes stays dropped. No stage waits
+  in a loop for a value to change, so a read done later, or once for two, gives
+  a value the translation could have read too. Each write goes to its own word
+  of a record the stage reserved with an atomic add. Drivers are not expected
+  to repeat a read.
 - `stages.toml` lists the stages with their stage hashes, in order of
   expected saving. The stages were chosen from GPU captures of the
   OneXPlayer Apex Air (Arc B390, Mesa ANV), docked at 1080p in Hyrule Field
@@ -34,8 +41,13 @@ Fragment stages:
 Mesh stages: the grass stages read guest memory early, as the guest compiler
 issued the reads, and hold about 60 returned vectors through the whole stage,
 which spills. Each read moves down to the first statement that uses its value,
-past no store to guest memory, atomic or barrier, so it returns the same
-value. `precise` stays: the positions must match the game's other passes.
+past no store to guest memory, atomic or barrier, so the stage's own writes
+cannot change what it returns. Every operation stays exact, `fma` included: the
+positions must match the game's other passes, and version 0.1.0, whose `fma`s
+were not marked, drew single grass blades white for one frame on the Apex Air
+(Mesa ANV). The night view of Hyrule Field's tall grass, standing still, showed
+white blades in 349 of 773 recorded frames with only the grass stages of 0.1.0,
+in none with the marks put back, and in none without the mod.
 
 ## Measured on the Intel compiler
 
@@ -63,9 +75,10 @@ higher there although a pixel runs fewer instructions.
 | shadow-mask-d321936a | 0.35 (Hyrule Field) | 835 → 719 | 27 → 26 | 0 | 64 → 96 | 3 `sample_d` → 2 `sample`, 1 `sample_d` |
 | terrain-clustered-0f2745f6 | 0.26 (Hyrule Field) | 3859 → 3621 | 102 → 100 | 0 | 160 → 128 | 7 `sample_d`, 9 `sample_l` → 4 `sample`, 4 `sample_d`, 8 `sample_l` |
 
-The mesh stages' cycles fall by 20–29% (53294 → 37885, 51686 → 37676, 49291 →
-39386); their spill reads and writes are what the sends do not show. A
-register count of 96 still runs 10 threads per EU at SIMD16, as 64 does.
+The mesh rows are version 0.1.0's, whose `fma`s were not exact. Their cycles
+fall by 20–29% (53294 → 37885, 51686 → 37676, 49291 → 39386); their spill reads
+and writes are what the sends do not show. A register count of 96 still runs 10
+threads per EU at SIMD16, as 64 does.
 
 A frame-time measurement on the Apex Air decides the saving. The fragment
 rewrites' estimate from the earlier translation was 0.6–1.0 ms of the 17.5 ms
