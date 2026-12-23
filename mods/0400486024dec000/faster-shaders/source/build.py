@@ -6,11 +6,13 @@ usage: build.py                 compile glsl/ and write ../files/shaders/
                                 spirv-cross GLSL of each stage's dumped translation, with
                                 tools/rewrite.py
 
-Each stage in stages.toml is compiled with glslc, validated with spirv-val and named in
-replacements.toml. glslc and spirv-val (shaderc and SPIRV-Tools) must be on PATH.
+Each stage in stages.toml is compiled with glslc, a mesh stage's fma instructions are marked
+NoContraction, and the module is validated with spirv-val and named in replacements.toml.
+glslc and spirv-val (shaderc and SPIRV-Tools) must be on PATH.
 """
 import pathlib
 import shutil
+import struct
 import subprocess
 import sys
 import tomllib
@@ -22,6 +24,12 @@ TARGET = 'vulkan1.2'
 SOURCE = pathlib.Path(__file__).resolve().parent
 SHADERS = SOURCE.parent / 'files' / 'shaders'
 EXTENSION = {'fragment': 'frag', 'mesh': 'mesh'}
+
+# SPIR-V opcodes, the GLSL.std.450 number of Fma and the NoContraction decoration
+OP_EXT_INST, OP_DECORATE = 12, 71
+GLSL_FMA = 50
+NO_CONTRACTION = 42
+HEADER_WORDS = 5
 
 
 def file_name(stage):
@@ -35,6 +43,26 @@ def rewrite(stages, translations):
                        check=True)
 
 
+def keep_fma_exact(module):
+    """Decorates every fma of the module with NoContraction, as the translation does. glslc
+    puts the decoration of a `precise` result on operators only, not on fma, which leaves the
+    driver's compiler free to change its value."""
+    data = module.read_bytes()
+    words = list(struct.unpack(f'<{len(data) // 4}I', data))
+    results, decorations_end, at = [], None, HEADER_WORDS
+    while at < len(words):
+        length, opcode = words[at] >> 16, words[at] & 0xffff
+        if opcode == OP_DECORATE:
+            decorations_end = at + length
+        # GLSL.std.450 is the only extended instruction set glslc imports here
+        elif opcode == OP_EXT_INST and words[at + 4] == GLSL_FMA:
+            results.append(words[at + 2])
+        at += length
+    words[decorations_end:decorations_end] = [
+        word for result in results for word in (3 << 16 | OP_DECORATE, result, NO_CONTRACTION)]
+    module.write_bytes(struct.pack(f'<{len(words)}I', *words))
+
+
 def build(stages):
     if SHADERS.exists():
         shutil.rmtree(SHADERS)
@@ -44,6 +72,8 @@ def build(stages):
         module = SHADERS / (stage['name'] + '.spv')
         subprocess.run(['glslc', f'--target-env={TARGET}', '-o', module,
                         SOURCE / 'glsl' / file_name(stage)], check=True)
+        if stage['stage'] == 'mesh':
+            keep_fma_exact(module)
         subprocess.run(['spirv-val', '--target-env', TARGET, module], check=True)
         rules.append(f'[[programs]]\nstage = "{stage["stage"]}"\nhash = "{stage["hash"]}"\n'
                      f'action = "shader"\nmodule = "{module.name}"\ninterface = {INTERFACE}\n')
