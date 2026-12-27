@@ -393,10 +393,10 @@
       "application_id": "0400486024dec000",
       "id": "faster-shaders",
       "name": "Faster shaders",
-      "version": "0.1.1",
+      "version": "0.1.2",
       "platform": "nx2",
       "category": "graphics",
-      "summary": "Runs the game's costliest lighting, terrain, grass, shadow and fog shaders as rewritten programs that draw the same picture with less GPU work.",
+      "summary": "Runs the game's costliest lighting, terrain, grass, leaf, shadow and fog shaders as rewritten programs that draw the same picture with less GPU work.",
       "authors": [
         "kuxuflito"
       ],
@@ -425,24 +425,40 @@
           "destination": "mod",
           "variant": null,
           "path": "shaders/grass-567b3e7c.spv",
-          "size": 312548,
-          "sha256": "7391373fa617ebba38ee2cd413f496862334d4cbad4a3631a39649a7875ce7d0"
+          "size": 144420,
+          "sha256": "504cf4cca1f50b6234edcdfc686eecf6459f660f11d1122276de37d19695c041"
         },
         {
           "source": "mods/0400486024dec000/faster-shaders/files/shaders/grass-62dbb07b.spv",
           "destination": "mod",
           "variant": null,
           "path": "shaders/grass-62dbb07b.spv",
-          "size": 296208,
-          "sha256": "a512e4fac33a4b863e20b4081be440af80e4b7a1e6986404872818186db959a2"
+          "size": 126676,
+          "sha256": "3ebea3b6649cc594831e5a0a4240097ca42748a399119a5d84befa5a3db63cea"
         },
         {
           "source": "mods/0400486024dec000/faster-shaders/files/shaders/grass-tasked-7aaf9611.spv",
           "destination": "mod",
           "variant": null,
           "path": "shaders/grass-tasked-7aaf9611.spv",
-          "size": 323104,
-          "sha256": "5f9715d9ef9ed5ff9d14ff00873f276c081e040b14dda0b5698700599511d5a6"
+          "size": 134412,
+          "sha256": "ba56ef464337143100b551f20c5cc6d5f154833ccf1b9ddef998d57ae1c4c404"
+        },
+        {
+          "source": "mods/0400486024dec000/faster-shaders/files/shaders/leaves-77ba6c72.spv",
+          "destination": "mod",
+          "variant": null,
+          "path": "shaders/leaves-77ba6c72.spv",
+          "size": 154964,
+          "sha256": "3eca091d21527e53f4bb90c078c1f3f094447188ae361ef0408ea044fc4970bb"
+        },
+        {
+          "source": "mods/0400486024dec000/faster-shaders/files/shaders/leaves-e1794d38.spv",
+          "destination": "mod",
+          "variant": null,
+          "path": "shaders/leaves-e1794d38.spv",
+          "size": 154876,
+          "sha256": "aee70a0d1fc175dcf7e77f385ad28c436e5ed18491ec51073d17579537df86e9"
         },
         {
           "source": "mods/0400486024dec000/faster-shaders/files/shaders/lit-1e825988.spv",
@@ -497,8 +513,8 @@
           "destination": "mod",
           "variant": null,
           "path": "shaders/replacements.toml",
-          "size": 2432,
-          "sha256": "6ca99b2a83bb43d0c4f626fe6bba94c1f92664d503f5e89084c5f042f693f769"
+          "size": 2764,
+          "sha256": "832cbb478ef546804ec25ebfdc1b3ea9351d86ca855054cbe21965192508591f"
         },
         {
           "source": "mods/0400486024dec000/faster-shaders/files/shaders/shadow-mask-064e8d15.spv",

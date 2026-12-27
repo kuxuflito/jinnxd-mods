@@ -71,3 +71,13 @@ hash = "5460fc627052669222cc638ecd8d405137c5f28837d3f0be6a4ba2368ea3617c"
 name = "terrain-clustered-0f2745f6"
 stage = "fragment"
 hash = "7f2e0923ae0641b86d677f2dec442b1317b3a59c85957254e411975a1a1b7d08"
+
+[[stages]]
+name = "leaves-77ba6c72"
+stage = "mesh"
+hash = "2aafc55e40ff7fa4a82603a4d6917f828fa74fd28fe95e38b89ee121d66333be"
+
+[[stages]]
+name = "leaves-e1794d38"
+stage = "mesh"
+hash = "08c785768fd11ae8343fd91519d0d8d585e5228be8577992f254ce81c55475ac"

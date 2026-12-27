@@ -1,10 +1,10 @@
 # Faster shaders for Ocarina of Time (Switch 2) 1.1.1
 
-The game's lit materials, terrain, grass, shadow mask and fog passes are among
-the costliest stages of a frame. This mod runs fourteen of their stages as
+The game's lit materials, terrain, grass, leaves, shadow mask and fog passes are
+among the costliest stages of a frame. This mod runs sixteen of their stages as
 rewritten SPIR-V modules through jinnxd's `shader` replacement rules. Each
 rewrite computes what the game's shader computes, within float rounding, with
-fewer instructions and samples, and the grass stages with fewer register
+fewer instructions and samples, and the grass and leaf stages without register
 spills; it works with jinnxd's host driver only.
 
 What the rewrites change, the compiler statistics and how to rebuild the
@@ -32,3 +32,12 @@ Version 0.1.1 fixes grass blades that turned white for single frames on the
 Apex Air. In the tall grass of Hyrule Field at night, docked, with Network on
 matrix units on in every run, two runs each gave 62.7 and 63.6 FPS with it
 against 61.4 and 62.1 without.
+
+Version 0.1.2 has the three grass stages written anew and adds the two stages
+that draw the leaves of Kokiri Forest. On the Apex Air, in the tall grass of
+Hyrule Field at night, handheld mode, 24 W, the new grass stages gave 57.6 FPS
+on average over four runs, those of 0.1.1 gave 56.6 over three and the game's
+own 55.5 over two. The leaf stages run less than half the instructions but gave
+no measurable gain in Kokiri Forest. On the RX 6800M both scenes run with every
+stage drawn there in place, and the grass and leaves come out the same bit for
+bit as with the stages they replace.

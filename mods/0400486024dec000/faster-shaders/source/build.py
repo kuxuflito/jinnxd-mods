@@ -2,9 +2,9 @@
 """Builds the mod's shaders/ folder from the rewritten GLSL.
 
 usage: build.py                 compile glsl/ and write ../files/shaders/
-       build.py rewrite DIR     regenerate glsl/ from DIR/NAME.frag and DIR/NAME.mesh, the
+       build.py rewrite DIR     regenerate the fragment stages of glsl/ from DIR/NAME.frag, the
                                 spirv-cross GLSL of each stage's dumped translation, with
-                                tools/rewrite.py
+                                tools/rewrite.py; the mesh stages are written by hand
 
 Each stage in stages.toml is compiled with glslc, a mesh stage's fma instructions are marked
 NoContraction, and the module is validated with spirv-val and named in replacements.toml.
@@ -37,8 +37,9 @@ def file_name(stage):
 
 
 def rewrite(stages, translations):
-    for stage in stages:
-        subprocess.run([sys.executable, SOURCE / 'tools' / 'rewrite.py', stage['stage'],
+    # the mesh stages are written by hand (NOTES.md)
+    for stage in (stage for stage in stages if stage['stage'] == 'fragment'):
+        subprocess.run([sys.executable, SOURCE / 'tools' / 'rewrite.py',
                         translations / file_name(stage), SOURCE / 'glsl' / file_name(stage)],
                        check=True)
 

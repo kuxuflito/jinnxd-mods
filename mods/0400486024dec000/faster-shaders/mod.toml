@@ -1,8 +1,8 @@
 name = "Faster shaders"
-version = "0.1.1"
+version = "0.1.2"
 platform = "nx2"
 category = "graphics"
-summary = "Runs the game's costliest lighting, terrain, grass, shadow and fog shaders as rewritten programs that draw the same picture with less GPU work."
+summary = "Runs the game's costliest lighting, terrain, grass, leaf, shadow and fog shaders as rewritten programs that draw the same picture with less GPU work."
 authors = ["kuxuflito"]
 licence = "MIT"
 

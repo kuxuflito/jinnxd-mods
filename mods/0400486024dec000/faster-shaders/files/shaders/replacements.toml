@@ -95,3 +95,17 @@ hash = "7f2e0923ae0641b86d677f2dec442b1317b3a59c85957254e411975a1a1b7d08"
 action = "shader"
 module = "terrain-clustered-0f2745f6.spv"
 interface = 1
+
+[[programs]]
+stage = "mesh"
+hash = "2aafc55e40ff7fa4a82603a4d6917f828fa74fd28fe95e38b89ee121d66333be"
+action = "shader"
+module = "leaves-77ba6c72.spv"
+interface = 1
+
+[[programs]]
+stage = "mesh"
+hash = "08c785768fd11ae8343fd91519d0d8d585e5228be8577992f254ce81c55475ac"
+action = "shader"
+module = "leaves-e1794d38.spv"
+interface = 1
