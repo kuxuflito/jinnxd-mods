@@ -117,11 +117,12 @@ rewrites' estimate from the earlier translation was 0.6–1.0 ms of the 17.5 ms
 GPU frame in Hyrule Field and 0.4–0.7 ms of 15.4 ms in Kokiri Forest; the
 grass stages come on top in Hyrule Field.
 
-The grass stages gave about 0.3 ms a frame there: in Hyrule Field's tall grass
-at night, Link standing still, handheld mode, 24 W, four runs with them averaged
-57.6 FPS, three with the grass stages of version 0.1.1 56.6 and two with the
-game's own 55.5. After these runs the slower probe path was unrolled, with the
-same results bit for bit; the stages were not timed again.
+The grass stages gave about 0.3 ms a frame there: in Hyrule Field's grass by
+day, Link standing still, handheld mode, 24 W, the other rewrites on in every
+run, four runs with them averaged 57.6 FPS, three with the grass stages of
+version 0.1.1 56.6 and two with the game's own 55.5. After these runs the slower
+probe path was unrolled, with the same results bit for bit; the stages were not
+timed again.
 
 The leaf stages alone gave no measurable gain: Kokiri Forest, Link standing
 still, docked, 24 W, the other rewrites on in every run. Five runs with them

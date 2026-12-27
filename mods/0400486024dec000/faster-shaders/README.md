@@ -34,10 +34,11 @@ matrix units on in every run, two runs each gave 62.7 and 63.6 FPS with it
 against 61.4 and 62.1 without.
 
 Version 0.1.2 has the three grass stages written anew and adds the two stages
-that draw the leaves of Kokiri Forest. On the Apex Air, in the tall grass of
-Hyrule Field at night, handheld mode, 24 W, the new grass stages gave 57.6 FPS
-on average over four runs, those of 0.1.1 gave 56.6 over three and the game's
-own 55.5 over two. The leaf stages run less than half the instructions but gave
-no measurable gain in Kokiri Forest. On the RX 6800M both scenes run with every
-stage drawn there in place, and the grass and leaves come out the same bit for
-bit as with the stages they replace.
+that draw the leaves of Kokiri Forest. On the Apex Air, in Hyrule Field's grass
+by day, handheld mode, 24 W, with Network on matrix units and Dynamic FPS on in
+every run, the new grass stages gave 57.6 FPS on average over four runs, those
+of 0.1.1 gave 56.6 over three and the game's own grass stages 55.5 over two. The
+leaf stages run less than half the instructions but gave no measurable gain in
+Kokiri Forest. On the RX 6800M both scenes run with every stage drawn there in
+place, and the grass and leaves come out the same bit for bit as with the stages
+they replace.
